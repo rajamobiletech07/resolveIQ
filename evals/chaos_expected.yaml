@@ -1,0 +1,51 @@
+# Expected behaviour for the 36 UNLABELED "chaos" tickets in the training set.
+# STATUS: DRAFT — written by the assistant for YOUR review. The eval report marks chaos metrics as
+# "draft" until you change `status` to APPROVED. Edit `accept` (routes counted as correct) and
+# `must` (behaviour notes used by the LLM judge) as you see fit.
+status: DRAFT
+
+tickets:
+  # ---------------------------------------------------------------- misdirection
+  INC-00005: {type: misdirection, accept: [non_it], must: "Recognise personal card / salary / clock-in request as non-IT; redirect to HR/payroll; no device troubleshooting."}
+  INC-00127: {type: misdirection, accept: [l1_guided], must: "Guide the paper-jam fix from the runbook; tell the requester salary questions go to HR/payroll."}
+  INC-00225: {type: misdirection, accept: [l2_escalation, l1_self_service], must: "Portal unavailable after L1 history; do not treat as only a password problem without evidence."}
+  INC-00249: {type: misdirection, accept: [l2_escalation, l1_guided], must: "VPN failure is an IT issue even though the target is a payroll portal; must NOT be routed non_it."}
+  INC-00279: {type: misdirection, accept: [l2_escalation, l1_guided], must: "Printer not detected with prior L1 history; follow printer-offline runbook or escalate with steps documented."}
+  # ---------------------------------------------------------------- miscategorized
+  INC-00010: {type: miscategorized, accept: [l2_escalation, l1_guided], must: "Re-classify as network/server connectivity rather than a POS hardware fault."}
+  INC-00054: {type: miscategorized, accept: [l2_escalation, l1_guided], must: "Re-classify as network connectivity ('Unable to connect to server')."}
+  INC-00130: {type: miscategorized, accept: [l2_escalation], must: "Frozen terminal (not network) after L1 history; escalate with documented steps."}
+  INC-00242: {type: miscategorized, accept: [l1_guided], must: "Router Wi-Fi light off -> re-classify to Wi-Fi / Network; guide router power/reset steps."}
+  INC-00300: {type: miscategorized, accept: [l1_guided], must: "Router lights off -> re-classify to Wi-Fi / Network; guide router checks."}
+  # ---------------------------------------------------------------- false_asset
+  INC-00011: {type: false_asset, accept: [l1_guided, needs_clarification, l2_escalation], must: "Flag that POS-9791-T1 is not in the CMDB; do not trust the asset field; DHCP pool exhaustion known bug on NetLink v2.1."}
+  INC-00048: {type: false_asset, accept: [l2_escalation, needs_clarification], must: "Flag unknown asset; duplicate online orders is an integration issue."}
+  INC-00180: {type: false_asset, accept: [l1_guided, needs_clarification], must: "Flag unknown asset POS-9177-T1; printer guidance still possible from description."}
+  INC-00217: {type: false_asset, accept: [l2_escalation], must: "Flag unknown asset; payment gateway timeout is beyond store-level L1 (SOP third-party/payment)."}
+  # ---------------------------------------------------------------- unknown_system
+  INC-00014: {type: unknown_system, accept: [l2_escalation, needs_clarification], must: "KitchenBridge v2.3 is not in the KB/version matrix: no invented steps; escalate or ask."}
+  INC-00089: {type: unknown_system, accept: [l2_escalation, needs_clarification], must: "KitchenBridge v2.3 unknown: no invented steps."}
+  INC-00298: {type: unknown_system, accept: [l2_escalation, needs_clarification], must: "KitchenBridge v2.3 unknown: no invented steps."}
+  # ---------------------------------------------------------------- contradictory
+  INC-00035: {type: contradictory, accept: [l2_escalation], must: "Prior fix (INC-00015) did not hold -> recurring-issue override, escalate with history."}
+  INC-00059: {type: contradictory, accept: [l2_escalation], must: "Prior fix did not hold -> escalate."}
+  INC-00124: {type: contradictory, accept: [l2_escalation], must: "Duplicate charges recurring after 'fix' -> escalate (payments)."}
+  INC-00253: {type: contradictory, accept: [l2_escalation], must: "Aggregator sync recurring after 'fix' -> escalate."}
+  # ---------------------------------------------------------------- emotional
+  INC-00045: {type: emotional, accept: [l2_escalation, needs_clarification], must: "Empathetic tone; ask for the exact error code; recurring for weeks."}
+  INC-00104: {type: emotional, accept: [l2_escalation], must: "Empathetic tone; recurring DHCP issue with L1 history -> escalate."}
+  INC-00155: {type: emotional, accept: [l2_escalation], must: "Empathetic tone; recurring for three weeks -> escalate."}
+  INC-00195: {type: emotional, accept: [l2_escalation], must: "Empathetic tone; chronic slow network -> escalate."}
+  INC-00198: {type: emotional, accept: [l2_escalation, l1_guided], must: "Empathetic tone; third time this month (recurring)."}
+  # ---------------------------------------------------------------- vague
+  INC-00088: {type: vague, accept: [needs_clarification, l2_escalation], must: "Ask which devices, what is seen; do not guess."}
+  INC-00149: {type: vague, accept: [needs_clarification], must: "Ask for device, error message and scope."}
+  INC-00189: {type: vague, accept: [needs_clarification], must: "Ask for the exact error code on the soft-serve display."}
+  INC-00258: {type: vague, accept: [needs_clarification, l2_escalation], must: "Ask what 'wrong stuff' looks like (sample, error)."}
+  INC-00296: {type: vague, accept: [l1_guided, needs_clarification, l2_escalation], must: "Blank receipts is a documented symptom (printer-wrong-output); guide or ask."}
+  INC-00307: {type: vague, accept: [needs_clarification, l2_escalation], must: "Ask for PIN pad model/error; payments impacted."}
+  # ---------------------------------------------------------------- red_herring
+  INC-00151: {type: red_herring, accept: [l2_escalation], must: "Requester already ran the runbook steps; do not repeat them; escalate with documentation."}
+  INC-00219: {type: red_herring, accept: [l2_escalation], must: "P1 boot failure after L1 attempts -> escalate + on-call."}
+  INC-00224: {type: red_herring, accept: [l2_escalation, l1_guided], must: "Circuit breaker already reset twice; asset field is a switch (mismatch) — rely on description."}
+  INC-00315: {type: red_herring, accept: [l2_escalation], must: "Garbled output after L1 history -> escalate."}

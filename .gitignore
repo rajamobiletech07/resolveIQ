@@ -1,0 +1,20 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.pytest_cache/
+
+# Virtual environments
+.venv
+
+# Secrets
+.env
+
+# Local runtime state (databases, KB index cache, eval reports)
+runtime/
+
+# Self-hosted Langfuse secrets
+infra/langfuse/.env

@@ -1,0 +1,16 @@
+# Local overrides for the official Langfuse docker-compose.yml (kept unmodified next to this file;
+# source: https://raw.githubusercontent.com/langfuse/langfuse/main/docker-compose.yml, Langfuse v4).
+#
+# - Postgres/Redis/ClickHouse are reachable only on the internal Docker network (host port 5432 is
+#   already used on this Mac, and the app never talks to these stores directly).
+# - Secrets, telemetry opt-out and headless-init keys come from ./.env (git-ignored; created by
+#   scripts/langfuse_local.sh init).
+#
+# Start:  ./scripts/langfuse_local.sh up      UI: http://localhost:3000
+services:
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  clickhouse:
+    ports: !reset []

@@ -1,0 +1,39 @@
+# Pre-approved automation catalog (simulated in the POC).
+# The agent may only PROPOSE actions from this list. Every action needs a human approval click
+# (hitl.approve_automations) and is executed by the simulated platform, never by the LLM.
+automations:
+  - id: printer_spooler_restart
+    name: Restart print spooler on the POS terminal
+    categories: [Printers, POS]
+    risk: low
+    read_only: false
+    description: Remotely restarts the Windows Print Spooler service on the POS terminal the printer is attached to.
+    simulated_result: Print Spooler service restarted; queue cleared; printer status reports Online.
+  - id: printer_test_print
+    name: Send a remote test print
+    categories: [Printers, POS]
+    risk: low
+    read_only: true
+    description: Sends a test receipt to the printer and reads back the job status.
+    simulated_result: Test print job completed (status 0x00, job printed).
+  - id: pos_app_restart
+    name: Restart the POS application
+    categories: [POS]
+    risk: medium
+    read_only: false
+    description: Gracefully closes and restarts the POS application on one terminal (not during an open transaction).
+    simulated_result: POS application restarted; terminal back at login screen; no open transactions lost.
+  - id: router_dhcp_lease_check
+    name: Read DHCP lease usage on the store router
+    categories: [Wi-Fi / Network]
+    risk: low
+    read_only: true
+    description: Reads active DHCP lease count versus pool size on the store router.
+    simulated_result: DHCP pool 38/40 leases in use (95%) — pool nearly exhausted.
+  - id: kiosk_app_restart
+    name: Restart kiosk application
+    categories: [Kiosks]
+    risk: low
+    read_only: false
+    description: Restarts the self-order kiosk application remotely.
+    simulated_result: Kiosk application restarted; attract screen displayed.

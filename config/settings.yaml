@@ -1,0 +1,97 @@
+# ServeWell ResolveIQ — configuration
+# Paths are relative to the project root (the folder that holds pyproject.toml).
+# Secrets (API keys) never go here: put them in .env (see .env.example).
+
+paths:
+  dataset_dir: ../../phdata-ml-pc-india   # phData synthetic dataset (tickets, kb, data, labels)
+  runtime_dir: runtime                    # local DBs, KB index cache, eval reports (git-ignored)
+
+llm:
+  provider: openai            # primary: openai | groq | mock      (env override: RESOLVEIQ_PROVIDER)
+  fallback_provider: groq     # fallback: groq | openai | mock | none (env override: RESOLVEIQ_FALLBACK_PROVIDER)
+  timeout_s: 60               # per LLM call
+  max_retries: 1              # extra attempts on the same provider after a schema/parse failure
+  rate_limit_retries: 0       # real-time: on HTTP 429 go straight to the fallback provider
+  rate_limit_max_wait_s: 60   # longest pause honoured from a provider's retry-after header
+  providers:
+    openai:
+      models:
+        reasoning: gpt-5.4        # decision router, resolution, escalation summary
+        fast: gpt-5.4-mini        # triage, clarification questions
+      structured_output_method: function_calling   # function_calling | json_schema | json_mode
+      price_per_million: {input: 0.0, output: 0.0} # TODO(you): fill from OpenAI pricing to get cost per ticket
+    groq:
+      # Free tier fallback. Confirm the model names on the Groq console Models page.
+      models:
+        reasoning: openai/gpt-oss-120b
+        fast: openai/gpt-oss-20b
+      # json_schema: with function_calling, gpt-oss on Groq mis-named tools / emitted invalid JSON (seen in Langfuse traces)
+      structured_output_method: json_schema
+      price_per_million: {input: 0.0, output: 0.0}
+    mock:
+      # Offline, deterministic, rule-based stand-in used by tests and for demos without keys.
+      models:
+        reasoning: mock-reasoning
+        fast: mock-fast
+      structured_output_method: none
+      price_per_million: {input: 0.0, output: 0.0}
+
+evals:
+  # Offline evaluation runs on the free tier (Groq) only, so evals never spend OpenAI credits.
+  # Groq free tier: 1,000 requests/day and 8,000 tokens/minute per model (from API headers); the daily token cap
+  # limits a run to roughly 50-90 tickets. CLI --provider overrides.
+  provider: groq
+  fallback_provider: none
+  max_retries: 2              # one more schema retry than real time (gpt-oss sometimes returns the JSON schema itself)
+  rate_limit_retries: 6       # wait (retry-after, max rate_limit_max_wait_s) and retry instead of failing
+  stop_after_consecutive_failures: 3   # e.g. daily quota exhausted -> stop with partial results
+
+retrieval:
+  qdrant_mode: embedded       # embedded (in-process, no Docker) | server (docker compose up qdrant)
+  qdrant_url: http://localhost:6333
+  collection: servewell_kb
+  dense_model: BAAI/bge-small-en-v1.5
+  sparse_model: Qdrant/bm25
+  top_k: 6                    # chunks passed to the agents
+  prefetch_k: 25              # candidates per retriever before RRF fusion
+  max_chunk_chars: 2400
+
+guardrails:
+  confidence_threshold: 0.60  # below this an L1 answer needs human review
+  min_grounded_steps: 2       # fewer grounded steps than this -> downgrade to L2 escalation
+  grounding_min_overlap: 0.15 # lexical overlap between a step and its cited chunk
+  forbidden_action_terms:     # guidance steps containing these are removed (human-only actions)
+    - factory reset
+    - firmware update
+    - flash firmware
+    - format the
+    - delete the database
+    - edit the registry
+    - regedit
+    - bios
+    - open the device casing
+    - issue a refund
+    - disable antivirus
+    - bypass
+
+priority:
+  max_shift: 1                # net change from SOP override rules is capped at +/-1 level (configurable)
+
+pilot:
+  # Categories that get full guided resolution. Others are still triaged, enriched and routed,
+  # but their L1 guidance is flagged "outside pilot" and goes to human review.
+  deep_categories: [Printers]
+  deep_subcategories: [Printer Integration]
+
+hitl:
+  approve_automations: true   # pre-approved automations still need a human click
+  approve_p1: true            # P1 escalations need a human to confirm on-call paging
+  review_low_confidence: true
+  review_outside_pilot: true
+
+observability:
+  audit_db: runtime/audit.db
+  itsm_db: runtime/itsm.db
+  checkpoint_db: runtime/checkpoints.db
+  langfuse: auto              # auto = on only when LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are set | off
+  langfuse_environment: development   # evals tag their traces "evaluation"; env LANGFUSE_TRACING_ENVIRONMENT overrides
