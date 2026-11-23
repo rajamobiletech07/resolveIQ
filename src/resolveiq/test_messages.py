@@ -1,7 +1,7 @@
 """Prepared chat messages that exercise every feature. Also documented in docs/TEST_MESSAGES.md."""
 
 TEST_MESSAGES: list[dict[str, str]] = [
-    {"id": "T01", "feature": "L1 guided fix (pilot) + automation approval",
+    {"id": "T01", "feature": "Printers — L1 guided fix + automation approval",
      "message": "The receipt printer at counter 2 (PRN-0019-P2) shows Offline in the POS since lunch. The power light is on.",
      "expect": "l1_guided · cited runbook steps · HITL approval for a printer automation"},
     {"id": "T02", "feature": "L1 guided — paper jam",
@@ -44,10 +44,22 @@ TEST_MESSAGES: list[dict[str, str]] = [
     {"id": "T13", "feature": "Recurring after a 'fix' (contradictory)",
      "message": "Same problem as INC-00015 which support said was fixed yesterday — the EOD settlement hangs again at 98% on terminal 1.",
      "expect": "l2_escalation by rule RECURRING_AFTER_FIX"},
-    {"id": "T14", "feature": "Outside pilot scope + known bug (network)",
+    {"id": "T14", "feature": "Wi-Fi / Network + known bug",
      "message": "At our store the Wi-Fi router RTR-0001-01 is up but new devices can't get an IP address. We have about 45 devices connected.",
-     "expect": "Wi-Fi / Network · known bug NetLink v2.1 DHCP exhaustion surfaced · outside pilot → human review"},
+     "expect": "Wi-Fi / Network · known bug NetLink v2.1 DHCP exhaustion surfaced · DHCP lease check automation proposed"},
     {"id": "T15", "feature": "Unknown asset in free text",
      "message": "Receipt printer PRN-9999-P9 is not detected by the POS terminal.",
      "expect": "flag asset_not_in_cmdb · confidence penalised · missing asset in escalation package if escalated"},
+    {"id": "T16", "feature": "Long-term memory (Store ID SW-0019; send T01 first)",
+     "message": "Counter 2 receipt printer is offline again, still not printing after what you told me.",
+     "expect": "asset recalled from memory · REPEAT_ISSUE_AFTER_GUIDED_FIX → L2 with earlier steps as tried"},
+    {"id": "T17", "feature": "Soft Serve — error code",
+     "message": "The soft serve machine SSM-0003-01 shows error E05 and nothing comes out of the dispenser. The hopper is full.",
+     "expect": "Soft Serve · error-code runbook steps (dispensing head blockage) · remote diagnostics automation may be proposed"},
+    {"id": "T18", "feature": "Online Orders — menu mismatch",
+     "message": "Customers on Swiggy see old prices and two items we removed last week are still on the menu at our store SW-0004.",
+     "expect": "Online Orders · menu-mismatch runbook · menu refresh / integration status automation proposed"},
+    {"id": "T19", "feature": "Kiosks — frozen screen",
+     "message": "Self-order kiosk KSK-0003-01 is frozen on the payment screen and does not respond to touch.",
+     "expect": "Kiosks · kiosk-frozen runbook steps · kiosk app restart automation proposed"},
 ]

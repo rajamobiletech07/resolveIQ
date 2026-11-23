@@ -5,6 +5,7 @@
 paths:
   dataset_dir: ../../phdata-ml-pc-india   # phData synthetic dataset (tickets, kb, data, labels)
   runtime_dir: runtime                    # local DBs, KB index cache, eval reports (git-ignored)
+  platform_db: runtime/platform.duckdb    # DuckDB file built by `main.py ingest` (stores, assets, SLA, tickets, labels)
 
 llm:
   provider: openai            # primary: openai | groq | mock      (env override: RESOLVEIQ_PROVIDER)
@@ -37,17 +38,20 @@ llm:
       price_per_million: {input: 0.0, output: 0.0}
 
 evals:
-  # Offline evaluation runs on the free tier (Groq) only, so evals never spend OpenAI credits.
-  # Groq free tier: 1,000 requests/day and 8,000 tokens/minute per model (from API headers); the daily token cap
-  # limits a run to roughly 50-90 tickets. CLI --provider overrides.
-  provider: groq
+  # Offline evaluation runs on cheap OpenAI models (no fallback, so a failure is visible instead of hidden).
+  # models override llm.providers.<provider>.models for eval runs only; real time keeps gpt-5.4 / gpt-5.4-mini.
+  # CLI --provider overrides the provider (then that provider's own models are used).
+  provider: openai
   fallback_provider: none
-  max_retries: 2              # one more schema retry than real time (gpt-oss sometimes returns the JSON schema itself)
+  models:
+    reasoning: gpt-5.4-mini   # routing, guidance, escalation summary, LLM judge
+    fast: gpt-5.4-nano        # triage, clarifying questions, fact extraction
+  max_retries: 2              # schema retries per call
   rate_limit_retries: 6       # wait (retry-after, max rate_limit_max_wait_s) and retry instead of failing
   stop_after_consecutive_failures: 3   # e.g. daily quota exhausted -> stop with partial results
 
 retrieval:
-  qdrant_mode: embedded       # embedded (in-process, no Docker) | server (docker compose up qdrant)
+  qdrant_mode: server         # server (Qdrant in Docker: infra/qdrant, dashboard :6333/dashboard) | embedded (in-process, no Docker)
   qdrant_url: http://localhost:6333
   collection: servewell_kb
   dense_model: BAAI/bge-small-en-v1.5
@@ -78,16 +82,28 @@ priority:
   max_shift: 1                # net change from SOP override rules is capped at +/-1 level (configurable)
 
 pilot:
-  # Categories that get full guided resolution. Others are still triaged, enriched and routed,
-  # but their L1 guidance is flagged "outside pilot" and goes to human review.
-  deep_categories: [Printers]
-  deep_subcategories: [Printer Integration]
+  # Categories that get full guided resolution (all six dataset categories). A category left out of this list is
+  # still triaged, enriched and routed, but its L1 guidance is flagged "outside pilot" and goes to human review
+  # (hitl.review_outside_pilot) — use that to roll a new category out gradually.
+  deep_categories: [POS, Printers, Wi-Fi / Network, Soft Serve, Online Orders, Kiosks]
+  deep_subcategories: []
 
 hitl:
   approve_automations: true   # pre-approved automations still need a human click
   approve_p1: true            # P1 escalations need a human to confirm on-call paging
   review_low_confidence: true
   review_outside_pilot: true
+
+memory:
+  # Long-term memory per store (LangGraph SqliteStore + semantic search). Chat only; evals never read or write it.
+  enabled: true
+  sources: [chat]              # run sources that read and write memory
+  db: runtime/memory.db
+  ttl_days: 90                 # memories expire after this many days
+  repeat_issue_window_days: 7  # same issue at the same store after a guided fix within this window -> escalate
+  max_episodes: 3              # past episodes shown to the agent
+  max_facts: 5                 # store facts shown to the agent
+  min_fact_confidence: 0.7     # extracted facts below this are not saved
 
 observability:
   audit_db: runtime/audit.db

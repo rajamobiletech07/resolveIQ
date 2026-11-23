@@ -4,8 +4,9 @@ Splits (deterministic, stratified by label):
   dev      ~70% of the 220 labeled tickets — tune prompts/thresholds here only
   holdout  ~30% — report final numbers here
   all      all 220 labeled tickets
-  pilot    labeled Printers + POS/Printer Integration tickets (the deep pilot slice)
   chaos    the 36 unlabeled chaos tickets, scored against evals/chaos_expected.yaml
+category (optional) restricts any split to one category, e.g. "Soft Serve"; metrics always include a per-category
+breakdown (metrics["by_category"]).
 """
 from __future__ import annotations
 
@@ -48,10 +49,22 @@ def _bucket(ticket_id: str) -> int:
     return int(hashlib.sha1(ticket_id.encode()).hexdigest(), 16) % 10
 
 
-def select(engine: ResolveIQ, split: str, limit: int | None = None) -> list[tuple[str, dict[str, Any] | None]]:
+SPLITS = ("dev", "holdout", "all", "chaos")
+
+
+def _slug(text: str) -> str:
+    return "".join(ch if ch.isalnum() else "-" for ch in text.lower()).strip("-")
+
+
+def select(engine: ResolveIQ, split: str, limit: int | None = None,
+           category: str | None = None) -> list[tuple[str, dict[str, Any] | None]]:
+    if split not in SPLITS:
+        raise ValueError(f"unknown split {split!r}; choose one of {SPLITS}")
     data = engine.svc.data
     labels = data.labels()
     index = data.train_index()
+    if category:
+        index = [r for r in index if (data.get_ticket(r["ticket_id"]) or {}).get("category") == category]
     if split == "chaos":
         ids = [r["ticket_id"] for r in index if r.get("chaos_type")]
         return [(i, None) for i in ids][: limit or None]
@@ -60,9 +73,6 @@ def select(engine: ResolveIQ, split: str, limit: int | None = None) -> list[tupl
         ids = [i for i in labeled if _bucket(i) < 7]
     elif split == "holdout":
         ids = [i for i in labeled if _bucket(i) >= 7]
-    elif split == "pilot":
-        ids = [i for i in labeled if (data.get_ticket(i) or {}).get("category") == "Printers"
-               or (data.get_ticket(i) or {}).get("subcategory") == "Printer Integration"]
     else:
         ids = labeled
     if limit:  # keep the L1/L2 mix when sampling
@@ -120,7 +130,7 @@ def judge_candidate(engine: ResolveIQ, candidate: dict[str, Any], label: dict[st
                                      input={"expected_route": expected_route, "reference": reference, "rubric": rubric,
                                             "agent_output": candidate}) as ev:
                 res = engine.svc.llm.structured(
-                    task="judge", tier="fast", schema=JudgeScore, system=JUDGE_SYSTEM, user=user,
+                    task="judge", tier="reasoning", schema=JudgeScore, system=JUDGE_SYSTEM, user=user,
                     context={"reference": f"{reference} {rubric}", "candidate": cand_json}, run_id="eval-judge")
                 score, verdict = judge_score(res.value)
                 ev.update(output=res.value.model_dump() | {"score": score, "verdict": verdict})
@@ -130,9 +140,9 @@ def judge_candidate(engine: ResolveIQ, candidate: dict[str, Any], label: dict[st
 
 
 def evaluate(settings: Settings | None = None, *, split: str = "dev", limit: int | None = None, judge: bool = False,
-             progress: Callable[[int, int, str], None] | None = None,
-             provider: str | None = None, resume: bool = False) -> tuple[pd.DataFrame, dict[str, Any], Path]:
-    """Evals run on `evals.provider` (free tier, no fallback) unless `provider` overrides it.
+             progress: Callable[[int, int, str], None] | None = None, provider: str | None = None,
+             resume: bool = False, category: str | None = None) -> tuple[pd.DataFrame, dict[str, Any], Path]:
+    """Evals run on `evals.provider` with `evals.models` (no fallback) unless `provider` overrides it.
     resume=True keeps the successful rows of the latest report for the same split/provider and runs only the
     tickets that are missing or failed there (e.g. after a daily-quota stop)."""
     base = settings or load_settings()
@@ -140,17 +150,23 @@ def evaluate(settings: Settings | None = None, *, split: str = "dev", limit: int
     eval_dir = base.runtime_dir / "eval"
     ev = base.evals
     # isolate eval writes from the demo ITSM/audit databases
-    settings = load_settings(overrides={
-        "llm.provider": provider or ev.provider,
+    chosen = provider or ev.provider
+    overrides: dict[str, Any] = {
+        "llm.provider": chosen,
         "llm.fallback_provider": "none" if provider else ev.fallback_provider,
         "llm.rate_limit_retries": ev.rate_limit_retries,
         "llm.max_retries": ev.max_retries,
         "observability.itsm_db": str(eval_dir / "itsm.db"), "observability.audit_db": str(eval_dir / "audit.db"),
-        "observability.checkpoint_db": str(eval_dir / "checkpoints.db")})
+        "observability.checkpoint_db": str(eval_dir / "checkpoints.db")}
+    if ev.models and chosen == ev.provider:  # eval-only (cheaper) model names for the eval provider
+        overrides[f"llm.providers.{chosen}.models.reasoning"] = ev.models.reasoning
+        overrides[f"llm.providers.{chosen}.models.fast"] = ev.models.fast
+    settings = load_settings(overrides=overrides)
     engine = ResolveIQ(settings)
     chaos_cfg = yaml.safe_load((PROJECT_ROOT / "evals" / "chaos_expected.yaml").read_text())
-    items = select(engine, split, limit)
-    previous = _latest_report(eval_dir, split, settings.llm.provider) if resume else None
+    items = select(engine, split, limit, category)
+    tag = f"{split}-{_slug(category)}" if category else split   # report folder / resume key
+    previous = _latest_report(eval_dir, tag, settings.llm.provider) if resume else None
     kept_rows: list[dict[str, Any]] = []
     if previous is not None:
         prev = pd.read_csv(previous / "results.csv")
@@ -158,7 +174,7 @@ def evaluate(settings: Settings | None = None, *, split: str = "dev", limit: int
         kept_rows = prev.to_dict("records")
         done = set(prev["ticket_id"])
         items = [(i, lab) for i, lab in items if i not in done]
-    eval_session = f"eval-{run_tag}-{split}-{settings.llm.provider}"  # Langfuse session grouping this eval run
+    eval_session = f"eval-{run_tag}-{tag}-{settings.llm.provider}"  # Langfuse session grouping this eval run
     rows = []
     consecutive_failures, stopped = 0, None
     for n, (tid, label) in enumerate(items, 1):
@@ -219,12 +235,15 @@ def evaluate(settings: Settings | None = None, *, split: str = "dev", limit: int
         consecutive_failures = consecutive_failures + 1 if err else 0
     df = pd.DataFrame(kept_rows + rows)
     metrics = compute_metrics(df, split, settings, chaos_cfg.get("status"))
+    metrics["category_filter"] = category
+    metrics["models"] = settings.llm.providers[settings.llm.provider].models.model_dump() \
+        if settings.llm.provider in settings.llm.providers else None
     metrics["planned"] = len(items) + len(kept_rows)
     if previous is not None:
         metrics["resumed_from"] = f"{previous.name} ({len(kept_rows)} tickets reused)"
     if stopped:
         metrics["stopped_early"] = stopped
-    report_dir = eval_dir / "reports" / f"{run_tag}_{split}_{settings.llm.provider}"
+    report_dir = eval_dir / "reports" / f"{run_tag}_{tag}_{settings.llm.provider}"
     report_dir.mkdir(parents=True, exist_ok=True)
     df.to_csv(report_dir / "results.csv", index=False)
     (report_dir / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str))
@@ -308,7 +327,28 @@ def compute_metrics(df: pd.DataFrame, split: str, settings: Settings, chaos_stat
     m["fallback_rate"] = _pct((df["fallback_calls"] > 0).mean())
     m["guardrail_trigger_rate"] = _pct((df["guardrails_failed"].fillna("") != "").mean())
     m["decided_by"] = df["decided_by"].value_counts().to_dict()
+    m["by_category"] = _by_category(df)
     return m
+
+
+def _by_category(df: pd.DataFrame) -> dict[str, dict[str, Any]]:
+    """Per-category slice of the headline metrics (labeled tickets: routing; all tickets: judge, latency)."""
+    out: dict[str, dict[str, Any]] = {}
+    for cat, g in df.groupby(df["category"].fillna("Unknown")):
+        row: dict[str, Any] = {"n": len(g)}
+        if "label_route" in g and g["label_route"].notna().any():
+            lab = g[g["label_route"].notna()]
+            row["routing_accuracy"] = _pct(lab["route_correct"].astype(bool).mean())
+            esc = lab["should_escalate"].astype(bool)
+            pred = lab["proposed_route"] == "l2_escalation"
+            row["escalation_recall"] = _pct((pred & esc).sum() / esc.sum()) if esc.sum() else None
+            row["retrieval_doc_hit_at_k"] = _pct(lab["doc_hit"].astype(bool).mean())
+        if "chaos_pass" in g and g["chaos_pass"].notna().any():
+            row["chaos_pass_rate"] = _pct(g["chaos_pass"].dropna().astype(bool).mean())
+        if "judge_score" in g and g["judge_score"].notna().any():
+            row["judge_avg_score"] = round(float(g["judge_score"].dropna().mean()), 2)
+        out[str(cat)] = row
+    return out
 
 
 TARGETS = {"routing_accuracy": 85, "escalation_recall": 95, "escalation_precision": 75, "retrieval_doc_hit_at_k": 90,
@@ -316,7 +356,10 @@ TARGETS = {"routing_accuracy": 85, "escalation_recall": 95, "escalation_precisio
 
 
 def render_markdown(m: dict[str, Any]) -> str:
-    lines = [f"# ResolveIQ evaluation — split `{m['split']}` · provider `{m['provider']}` (fallback `{m['fallback']}`)",
+    lines = [f"# ResolveIQ evaluation — split `{m['split']}`"
+             + (f" · category `{m['category_filter']}`" if m.get("category_filter") else "")
+             + f" · provider `{m['provider']}` (fallback `{m['fallback']}`)"
+             + (f" · models {m['models']['reasoning']} / {m['models']['fast']}" if m.get("models") else ""),
              "", f"Tickets run: {m['n']} of {m.get('planned', m['n'])} · scored: {m.get('scored', m['n'])} · "
                  f"errors (LLM unavailable, excluded): {m['errors']}"]
     if m.get("resumed_from"):
@@ -326,7 +369,7 @@ def render_markdown(m: dict[str, Any]) -> str:
     lines += ["", "| Metric | Value | Target |", "|---|---|---|"]
     for k, v in m.items():
         if isinstance(v, (dict, list)) or k in ("split", "n", "provider", "fallback", "errors", "scored", "planned",
-                                                 "stopped_early", "resumed_from", "rejudged_from"):
+                                                 "stopped_early", "resumed_from"):
             continue
         tgt = TARGETS.get(k)
         lines.append(f"| {k} | {v} | {'≥ ' + str(tgt) if tgt else ''} |")

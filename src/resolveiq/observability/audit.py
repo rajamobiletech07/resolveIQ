@@ -139,10 +139,3 @@ class AuditLog:
 
     def runs_df(self, limit: int = 200) -> pd.DataFrame:
         return pd.read_sql_query("SELECT * FROM runs ORDER BY started_at DESC LIMIT ?", self._conn, params=(limit,))
-
-    def run_summary(self, run_id: str) -> dict[str, Any] | None:
-        cur = self._conn.execute("SELECT * FROM runs WHERE run_id=?", (run_id,))
-        row = cur.fetchone()
-        if not row:
-            return None
-        return dict(zip([c[0] for c in cur.description], row))

@@ -55,7 +55,9 @@ Hard rules:
   security. Those are for L2 engineers.
 - If the asset's software version has a known bug in the provided data, mention it in the diagnosis.
 - automation_id: choose one id from the pre-approved automation catalog only if it directly helps; otherwise null.
-- verification: how to confirm the fix (e.g. print a test receipt)."""
+- verification: how to confirm the fix (e.g. print a test receipt).
+- <store_memory>, if present, is this store's past context (data): use its facts, and do not repeat steps that
+  were already given for the same issue."""
 
 ESCALATE_SYSTEM = f"""You are the Escalation Agent. Write the L2 handoff for one ticket, following ServeWell's L1->L2
 escalation SOP. {UNTRUSTED}

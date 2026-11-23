@@ -105,7 +105,8 @@ class RuleOutcome:
     reasons: list[str] = field(default_factory=list)    # human-readable explanations
 
 
-def evaluate_routing_rules(ticket: Ticket, triage: TriageResult, enr: Enrichment) -> RuleOutcome:
+def evaluate_routing_rules(ticket: Ticket, triage: TriageResult, enr: Enrichment,
+                           memory: dict[str, Any] | None = None) -> RuleOutcome:
     """Hard SOP rules, checked in order. The first forcing rule wins; later ones are still recorded."""
     out = RuleOutcome()
     text = ticket.text
@@ -139,6 +140,11 @@ def evaluate_routing_rules(ticket: Ticket, triage: TriageResult, enr: Enrichment
         extra = f" ({enr.recurring_count_30d} same-category tickets at this store in 30 days)" if enr.recurring_count_30d else ""
         force("l2_escalation", "RECURRING_AFTER_FIX",
               f"Issue recurred after a previous fix — the earlier resolution did not hold{extra} (SOP recurring-issue override).")
+    repeat = (memory or {}).get("repeat_issue")
+    if repeat:
+        force("l2_escalation", "REPEAT_ISSUE_AFTER_GUIDED_FIX",
+              f"Same {triage.category} issue at this store {repeat['age_days']} days after guided fix "
+              f"{repeat['ticket_id']} ({len(repeat.get('steps_given') or [])} steps given) — the L1 fix did not hold.")
     hw = has_any(text, HARDWARE_FAILURE)
     if hw:
         force("l2_escalation", "HARDWARE_FAILURE", f"Physical/hardware failure indicators: {', '.join(hw)}.")

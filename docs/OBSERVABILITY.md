@@ -38,6 +38,7 @@ Observation tree (names are an API — evaluators and dashboards target them; ke
 handle-ticket                     agent
 ├─ check-input                    guardrail   ├─ check-label-leakage-strip / -schema-validation / -prompt-injection-scan / -pii-masking
 ├─ triage-ticket                  agent       └─ classify-ticket            generation
+├─ recall-store-memory            retriever   (chat runs: store facts + past tickets + repeat-issue detection)
 ├─ enrich-ticket                  chain       ├─ lookup-asset · lookup-store · lookup-known-bugs · compute-priority · lookup-sla   tool
 │                                             └─ find-similar-tickets       retriever
 ├─ search-knowledge-base          retriever   (input: query + category filter; output: chunks with cosine/RRF + text preview)
@@ -49,7 +50,8 @@ handle-ticket                     agent
 ├─ request-clarification          agent       └─ write-clarifying-questions generation
 ├─ redirect-non-it                tool
 ├─ await-human-approval           span        (output: paused_for_human_approval, or the decision)
-└─ apply-actions                  chain       └─ run-automation · update-itsm-ticket · post-ticket-comments · send-notification   tool
+├─ apply-actions                  chain       └─ run-automation · update-itsm-ticket · post-ticket-comments · send-notification   tool
+└─ update-store-memory            chain       └─ extract-store-facts        generation   (chat runs)
 ```
 
 Design choices:
@@ -90,7 +92,7 @@ Design choices:
 - `up` starts the official Langfuse docker compose (`infra/langfuse/docker-compose.yml`, unmodified) plus
   `docker-compose.override.yml` (Postgres/Redis/ClickHouse not exposed on host ports). About 2.6 GB RAM.
 - UI: http://localhost:3000 — login printed by `./scripts/langfuse_local.sh login` (org ServeWell, project ResolveIQ).
-- `status`, `down` (data kept in Docker volumes).
+- `status`, `down` (data kept in Docker volumes), `reset` (deletes all traces and scores, keeps login and API keys).
 
 Tracing switches on automatically when the keys are set (`observability.langfuse: auto`). Turn it off with
 `observability.langfuse: off` or `LANGFUSE_TRACING_ENABLED=false` (the test suite does this).

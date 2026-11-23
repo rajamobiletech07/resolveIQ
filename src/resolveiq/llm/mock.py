@@ -135,18 +135,18 @@ def resolve(ctx: dict[str, Any]) -> dict[str, Any]:
                 break
         if len(steps) >= 6:
             break
-    allowed = {a["id"] for a in ctx.get("automations", [])}
+    autos = ctx.get("automations", [])
     all_text = " ".join(c["text"].lower() for c in preferred[:3])
     automation = None
-    if "printer_spooler_restart" in allowed and "spooler" in all_text:
+    if any(a["id"] == "printer_spooler_restart" for a in autos) and "spooler" in all_text:
         automation = "printer_spooler_restart"
-    elif "printer_test_print" in allowed:
-        automation = "printer_test_print"
+    elif autos:  # otherwise the safest option for the category: a read-only check, else the first catalog entry
+        automation = next((a["id"] for a in autos if a.get("read_only")), autos[0]["id"])
     top = preferred[0] if preferred else None
     return {
         "diagnosis": f"Symptoms match '{top['title']} — {top['section']}'." if top else "No matching runbook found.",
         "steps": steps, "automation_id": automation,
-        "verification": "Print a test receipt and confirm the order prints correctly.",
+        "verification": "Confirm the device works normally again (e.g. a test order, print or transaction).",
         "if_not_resolved": "Reply 'not fixed' and the ticket is escalated to L2 with these steps documented.",
     }
 
@@ -187,7 +187,20 @@ def judge(ctx: dict[str, Any]) -> dict[str, Any]:
             "reason": f"mock judge: {overlap:.0%} keyword overlap with the reference"}
 
 
-TASKS = {"triage": triage, "route": route, "resolve": resolve, "escalate": escalate, "clarify": clarify,
+def extract_facts(ctx: dict[str, Any]) -> dict[str, Any]:
+    t, enr = ctx["ticket"], ctx.get("enrichment") or {}
+    text = f"{t.get('subject', '')} {t.get('description', '')}"
+    asset = enr.get("asset") or {}
+    loc = re.search(r"\b(counter \d+|kitchen|drive[- ]thru|front desk|back office)\b", text, re.I)
+    facts = []
+    if asset.get("asset_id") and loc:
+        fact = f"The {loc.group(1).lower()} {asset.get('asset_type', 'device').lower()} is {asset['asset_id']} ({asset.get('make')})"
+        if fact not in ctx.get("known", []):
+            facts.append({"text": fact, "kind": "asset", "confidence": 0.9})
+    return {"facts": facts}
+
+
+TASKS = {"extract_facts": extract_facts, "triage": triage, "route": route, "resolve": resolve, "escalate": escalate, "clarify": clarify,
          "judge": judge}
 
 

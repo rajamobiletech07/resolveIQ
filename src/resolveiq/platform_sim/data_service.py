@@ -3,11 +3,17 @@
 DuckDB SQL over the dataset's CSV/JSON files stands in for Snowflake tables. Agents never
 query raw files: they call these typed tools, so every fact (store, asset, SLA, known bug,
 history) is deterministic and auditable.
+
+Storage: `main.py ingest` builds `paths.platform_db` (runtime/platform.duckdb) from the dataset; the app opens it
+READ-ONLY, so DBeaver / the duckdb CLI can open the same file read-only at the same time (see docs/DATA.md).
+Without a path (tests) the tables live in memory.
 """
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
+import os
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -33,27 +39,93 @@ def _tokens(text: str) -> set[str]:
     return set(_WORD.findall((text or "").lower()))
 
 
+# Structured source files -> DuckDB tables (all columns as text, like the raw CSVs).
+CSV_TABLES = (("stores", "data/stores.csv"), ("assets", "data/assets.csv"), ("sla", "data/sla_matrix.csv"),
+              ("version_matrix", "kb/system-specs/version-matrix.csv"), ("train_index", "tickets/train_index.csv"))
+# Ticket fields copied to the `tickets` table. Contact fields (submitted_by, contact_phone) are left out on purpose.
+TICKET_COLUMNS = ("ticket_id", "store_id", "store_name", "date_opened", "priority", "category", "subcategory", "status",
+                  "subject", "description", "asset_id", "system_version", "escalation_flag", "resolution_notes")
+
+
 class DataService:
-    def __init__(self, dataset_dir: Path):
+    def __init__(self, dataset_dir: Path, db_path: Path | None = None):
         self.root = Path(dataset_dir)
         if not (self.root / "data").exists():
             raise FileNotFoundError(f"Dataset not found at {self.root}. Check paths.dataset_dir in settings.yaml")
-        self.con = duckdb.connect(database=":memory:")
-        for table, file in (("stores", "data/stores.csv"), ("assets", "data/assets.csv"),
-                            ("sla", "data/sla_matrix.csv"), ("version_matrix", "kb/system-specs/version-matrix.csv")):
-            df = pd.read_csv(self.root / file, dtype=str, keep_default_na=False)
-            self.con.register(f"{table}_df", df)
-            self.con.execute(f"CREATE TABLE {table} AS SELECT * FROM {table}_df")
+        self.db_path = Path(db_path) if db_path else None
         self.tickets: dict[str, dict[str, Any]] = self._load_tickets()
-        flat = pd.DataFrame([{
-            "ticket_id": t["ticket_id"], "store_id": t.get("store_id"), "category": t.get("category"),
-            "subcategory": t.get("subcategory"), "priority": t.get("priority"), "status": t.get("status"),
-            "subject": t.get("subject"), "date_opened": t.get("date_opened"),
+        if self.db_path is None:
+            self.con = duckdb.connect(database=":memory:")
+            self._create_tables(self.con)
+        else:
+            if not self.is_current():
+                self.build()
+            self.con = duckdb.connect(str(self.db_path), read_only=True)
+        self._ticket_tokens = {tid: _tokens(f"{t.get('subject')} {t.get('description')}") for tid, t in self.tickets.items()}
+
+    # ------------------------------------------------------------------ ingest (DuckDB file)
+    def source_files(self) -> list[Path]:
+        files = [self.root / f for _, f in CSV_TABLES] + [self.root / "labels" / "train_labels.json"]
+        return files + sorted((self.root / "tickets").rglob("INC-*.json"))
+
+    def fingerprint(self) -> str:
+        h = hashlib.sha256()
+        for f in self.source_files():
+            if f.exists():
+                h.update(f.relative_to(self.root).as_posix().encode())
+                h.update(f.read_bytes())
+        return h.hexdigest()[:16]
+
+    def is_current(self) -> bool:
+        if self.db_path is None or not self.db_path.exists():
+            return False
+        try:
+            with duckdb.connect(str(self.db_path), read_only=True) as con:
+                row = con.execute("SELECT value FROM _meta WHERE key = 'fingerprint'").fetchone()
+        except duckdb.Error:
+            return False
+        return bool(row) and row[0] == self.fingerprint()
+
+    def build(self) -> dict[str, Any]:
+        """(Re)build the DuckDB file from the dataset. Writes a temp file and swaps it in, so a running app keeps
+        reading its open copy until it restarts."""
+        if self.db_path is None:
+            return {"status": "in_memory"}
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.db_path.with_suffix(".building.duckdb")
+        tmp.unlink(missing_ok=True)
+        with duckdb.connect(str(tmp)) as con:
+            counts = self._create_tables(con)
+            con.execute("CREATE TABLE _meta (key VARCHAR, value VARCHAR)")
+            con.execute("INSERT INTO _meta VALUES ('fingerprint', ?), ('built_at', ?), ('dataset_dir', ?)",
+                        [self.fingerprint(), datetime.now().isoformat(timespec="seconds"), str(self.root)])
+        os.replace(tmp, self.db_path)
+        return {"status": "built", "path": str(self.db_path), "tables": counts}
+
+    def _create_tables(self, con: duckdb.DuckDBPyConnection) -> dict[str, int]:
+        frames: dict[str, pd.DataFrame] = {}
+        for table, file in CSV_TABLES:
+            frames[table] = pd.read_csv(self.root / file, dtype=str, keep_default_na=False)
+        frames["tickets"] = pd.DataFrame([{
+            **{c: (json.dumps(t.get(c)) if isinstance(t.get(c), (list, dict)) else t.get(c)) for c in TICKET_COLUMNS},
+            "tags": ", ".join(t.get("tags") or []), "related_tickets": ", ".join(t.get("related_tickets") or []),
+            "history_entries": len(t.get("ticket_history") or []),
             "has_resolution": bool(t.get("resolution_notes")),
         } for t in self.tickets.values()])
-        self.con.register("tickets_df", flat)
-        self.con.execute("CREATE TABLE tickets AS SELECT * FROM tickets_df")
-        self._ticket_tokens = {tid: _tokens(f"{t.get('subject')} {t.get('description')}") for tid, t in self.tickets.items()}
+        labels = list(self.labels().values())
+        frames["labels"] = pd.DataFrame([{
+            **{k: (json.dumps(v) if isinstance(v, (list, dict)) else v) for k, v in r.items() if k != "relevant_kb_docs"},
+            "relevant_kb_docs": ", ".join(r.get("relevant_kb_docs") or []),
+        } for r in labels]) if labels else pd.DataFrame()
+        counts = {}
+        for table, df in frames.items():
+            if df.empty:
+                continue
+            con.register("_src", df)
+            con.execute(f"CREATE OR REPLACE TABLE {table} AS SELECT * FROM _src")
+            con.unregister("_src")
+            counts[table] = len(df)
+        return counts
 
     # ------------------------------------------------------------------ loading
     def _load_tickets(self) -> dict[str, dict[str, Any]]:
@@ -66,12 +138,6 @@ class DataService:
             tickets.setdefault(data["ticket_id"], data)
         return tickets
 
-    def resolve_index_path(self, filename: str) -> Path | None:
-        """train_index.csv lists 'raw/INC-x.json' but files live in tickets/train/. Try both."""
-        candidates = [self.root / "tickets" / filename, self.root / "tickets" / "train" / Path(filename).name]
-        candidates += list((self.root / "tickets").rglob(Path(filename).name))
-        return next((p for p in candidates if p.exists()), None)
-
     def train_index(self) -> list[dict[str, str]]:
         with open(self.root / "tickets" / "train_index.csv") as f:
             return list(csv.DictReader(f))
@@ -82,7 +148,7 @@ class DataService:
 
     # ------------------------------------------------------------------ lookups (tools)
     def query(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
-        cur = self.con.execute(sql, params or [])
+        cur = self.con.cursor().execute(sql, params or [])   # cursor per call: safe across API threads
         cols = [d[0] for d in cur.description]
         return [dict(zip(cols, row)) for row in cur.fetchall()]
 
@@ -100,9 +166,6 @@ class DataService:
             return None
         rows = self.query("SELECT * FROM assets WHERE asset_id = ?", [asset_id])
         return rows[0] if rows else None
-
-    def assets_for_store(self, store_id: str) -> list[dict[str, Any]]:
-        return self.query("SELECT * FROM assets WHERE store_id = ? ORDER BY asset_id", [store_id])
 
     def known_systems(self) -> set[str]:
         return {r["system"] for r in self.query("SELECT DISTINCT system FROM version_matrix")}

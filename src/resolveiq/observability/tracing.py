@@ -120,9 +120,6 @@ class _NoOp:
     def update(self, **_: Any) -> "_NoOp":
         return self
 
-    def score_trace(self, **_: Any) -> None:
-        return None
-
 
 NOOP = _NoOp()
 

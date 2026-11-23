@@ -36,7 +36,7 @@ def make_router(svc: Services) -> Callable[[AgentState], dict[str, Any]]:
                                  "steps_already_tried": len(tri.steps_already_tried),
                                  "l1_history_entries": enr.l1_history_entries, "priority": enr.priority_final,
                                  "system_known": enr.system_known},
-                                lambda: evaluate_routing_rules(ticket, tri, enr),
+                                lambda: evaluate_routing_rules(ticket, tri, enr, state.get("memory")),
                                 lambda r: {"forced_route": r.forced_route, "rule_hits": r.hits, "reasons": r.reasons})
             if rules.forced_route:
                 route, router_conf, decided_by = rules.forced_route, 0.9, "rule"
@@ -50,6 +50,8 @@ def make_router(svc: Services) -> Callable[[AgentState], dict[str, Any]]:
                     "similar_resolved_tickets": enr.similar_tickets,
                     "kb_matches": [{"chunk_id": c["chunk_id"], "cosine": c["dense_score"]} for c in retrieved],
                     "flags": enr.flags,
+                    "store_memory": {k: (state.get("memory") or {}).get(k) for k in ("facts", "episodes")}
+                    if (state.get("memory") or {}).get("enabled") else None,
                 }
                 try:
                     res = svc.llm.structured(

@@ -1,12 +1,11 @@
 """ResolveIQ command line.
 
     uv run main.py status                      # provider + KB status
-    uv run main.py ingest [--force]            # build the KB index (first run downloads embedding models)
+    uv run main.py ingest [--force]            # build DuckDB + embed the KB into Qdrant (first run downloads models)
     uv run main.py run INC-00068               # run one dataset ticket (or a path to a ticket JSON)
     uv run main.py chat "Receipt printer at counter 2 is offline"
-    uv run main.py batch <folder> [--out results.csv]
-    uv run main.py eval --split dev --limit 30 [--judge]
-    uv run main.py ui                          # launch the Streamlit app
+    uv run main.py eval --split all [--category "Soft Serve"] [--judge]
+    uv run main.py api [--port 8000]           # REST API for the React frontend (docs at /docs)
 
 Add --provider mock|openai|groq to any command to override the configured provider.
 """
@@ -29,33 +28,34 @@ def _settings(provider: str | None):
 
 def main() -> int:
     p = argparse.ArgumentParser(prog="resolveiq", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["status", "ingest", "run", "chat", "batch", "eval", "ui"])
-    p.add_argument("target", nargs="?", help="ticket id / JSON path / chat message / folder")
+    p.add_argument("command", choices=["status", "ingest", "run", "chat", "eval", "api"])
+    p.add_argument("target", nargs="?", help="ticket id / JSON path / chat message")
     p.add_argument("--provider", choices=["openai", "groq", "mock"])
     p.add_argument("--force", action="store_true")
     p.add_argument("--approve", choices=["ask", "yes", "no"], default="yes",
                    help="HITL in the CLI: yes=auto-approve, no=auto-reject, ask=prompt")
-    p.add_argument("--out")
     p.add_argument("--split", default="dev")
     p.add_argument("--limit", type=int)
     p.add_argument("--judge", action="store_true")
+    p.add_argument("--category", help="eval only: one category, e.g. \"Soft Serve\"")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
     a = p.parse_args()
 
-    if a.command == "ui":
-        return subprocess.call([sys.executable, "-m", "streamlit", "run", str(ROOT / "app" / "Home.py")])
+    if a.command == "api":
+        import uvicorn
+
+        uvicorn.run("resolveiq.api.app:app", host=a.host, port=a.port)
+        return 0
+
     if a.command == "eval":
         args = [sys.executable, str(ROOT / "evals" / "run_eval.py"), "--split", a.split]
         if a.limit:
             args += ["--limit", str(a.limit)]
         if a.judge:
             args.append("--judge")
-        if a.provider:
-            args += ["--provider", a.provider]
-        return subprocess.call(args)
-    if a.command == "batch":
-        args = [sys.executable, str(ROOT / "scripts" / "run_batch.py"), a.target or ""]
-        if a.out:
-            args += ["--out", a.out]
+        if a.category:
+            args += ["--category", a.category]
         if a.provider:
             args += ["--provider", a.provider]
         return subprocess.call(args)
@@ -71,7 +71,9 @@ def main() -> int:
     if a.command == "ingest":
         from resolveiq.services import build_services
 
-        print(json.dumps(build_services(settings).kb.build(force=a.force), indent=2))
+        svc = build_services(settings)
+        print(json.dumps({"duckdb": svc.data.build(), "knowledge_base": svc.kb.ingest(force=a.force)}, indent=2,
+                         default=str))
         return 0
 
     from resolveiq.cli_format import render

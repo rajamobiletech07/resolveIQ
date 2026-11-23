@@ -16,8 +16,10 @@ def settings(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("rt")
     return load_settings(overrides={
         "llm.provider": "mock", "llm.fallback_provider": "none",
+        "paths.platform_db": None, "retrieval.qdrant_mode": "embedded",
         "observability.itsm_db": str(tmp / "itsm.db"), "observability.audit_db": str(tmp / "audit.db"),
         "observability.checkpoint_db": str(tmp / "cp.db"),
+        "memory.db": str(tmp / "memory.db"),
     })
 
 

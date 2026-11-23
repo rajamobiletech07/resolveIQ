@@ -6,6 +6,8 @@
 #   ./scripts/langfuse_local.sh up      # start Langfuse (first start pulls images, ~3-5 min)
 #   ./scripts/langfuse_local.sh status  # container status + health
 #   ./scripts/langfuse_local.sh down    # stop (data kept in Docker volumes)
+#   ./scripts/langfuse_local.sh reset   # DELETE all traces/scores (removes this stack's volumes) and start fresh;
+#                                       # login + API keys are re-created from infra/langfuse/.env, so .env stays valid
 #   ./scripts/langfuse_local.sh login   # print the local UI login (from infra/langfuse/.env)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -83,9 +85,14 @@ EOF
   down)
     "${COMPOSE[@]}" down
     ;;
+  reset)
+    [[ -f "$ENV_FILE" ]] || { echo "Run '$0 init' first."; exit 1; }
+    "${COMPOSE[@]}" down -v
+    "$0" up
+    ;;
   login)
     grep -E '^LANGFUSE_INIT_USER_(EMAIL|PASSWORD)=' "$ENV_FILE"
     ;;
   *)
-    sed -n '2,10p' "$0"; exit 1 ;;
+    sed -n '2,12p' "$0"; exit 1 ;;
 esac

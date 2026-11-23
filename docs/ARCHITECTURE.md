@@ -48,14 +48,15 @@ already filled in; every decision is explainable and audited.
 
 ```mermaid
 flowchart TB
-  UI[Streamlit app<br/>Chat · Ticket Runner · Approvals · ITSM & Audit · Evals · Batch]
-  CLI[CLI / batch scripts]
+  UI[React frontend<br/>Chat · Ticket console · Approvals · ITSM & audit · Memory · Evals]
+  API[REST API - FastAPI]
+  CLI[CLI / eval harness]
   subgraph Engine[ResolveIQ engine - LangGraph]
     G[StateGraph of 12 nodes<br/>SQLite checkpointer for pause/resume]
   end
   subgraph Platform[Simulated phData Intelligence Platform]
-    DS[Data service<br/>DuckDB SQL over CSV/JSON]
-    KB[KB index<br/>Qdrant hybrid dense+BM25, fastembed]
+    DS[Data service<br/>DuckDB file built from CSV/JSON]
+    KB[KB index<br/>Qdrant server hybrid dense+BM25, fastembed]
     IT[ITSM + notifications + automations<br/>SQLite]
     GW[LLM gateway<br/>OpenAI → Groq → safe default]
     AU[Audit log<br/>SQLite, PII-masked]
@@ -63,7 +64,7 @@ flowchart TB
   end
   RULES[SOP rules engine]
   GR[Guardrails<br/>input · grounding · policy · confidence]
-  UI --> Engine
+  UI --> API --> Engine
   CLI --> Engine
   Engine --> DS & KB & IT & GW & RULES & GR
   Engine --> AU
@@ -149,6 +150,7 @@ Hard rules (`rules/sop_rules.py`, from `kb/sop/escalation-procedure.md`), first 
 | UNKNOWN_SYSTEM | l2_escalation | `system_version` not in version matrix / KB — no guessing |
 | SOP_CUSTOMER_ESCALATION | l2_escalation | requester asks for escalation/manager |
 | SOP_STEPS_EXHAUSTED | l2_escalation | ≥ 2 ticket-history entries (L1 already worked it) — in the data 84 of 87 such tickets are L2 |
+| REPEAT_ISSUE_AFTER_GUIDED_FIX | l2_escalation | same issue at the same store within 7 days of a guided fix (long-term memory, chat) |
 | SOP_REQUESTER_STEPS_EXHAUSTED | l2_escalation | requester already tried ≥ 3 distinct troubleshooting steps (SOP Step 2) |
 | RECURRING_AFTER_FIX | l2_escalation | requester says a prior fix did not hold |
 | HARDWARE_FAILURE | l2_escalation | burning smell, won't power on, physical damage… |
@@ -171,11 +173,11 @@ human review.
 | Action | Mode |
 |---|---|
 | Read data, search KB, classify, compute priority/SLA | autonomous |
-| Send grounded L1 guidance (in pilot scope, confidence ≥ threshold, no flags) | autonomous |
+| Send grounded L1 guidance (category in scope, confidence ≥ threshold, no flags) | autonomous |
 | Write ticket status, work note, routing, L2 notification | autonomous, audited |
 | Run a pre-approved automation (spooler restart, test print, POS app restart…) | **human approval** |
 | P1 → page on-call | **human confirmation** |
-| Low confidence, guided fix outside pilot scope, injection-flagged L1 answer | **human review** (reject → L2) |
+| Low confidence, guided fix for a category not yet in scope, injection-flagged L1 answer | **human review** (reject → L2) |
 | Self-service how-to answer (KB article) | autonomous; never carries an automation |
 | Firmware, factory reset, registry/BIOS, opening devices, refunds | **forbidden** (removed by policy guardrail) |
 
@@ -187,12 +189,20 @@ the Chat page, or the CLI — even after an app restart.
 | Role | Provider / model | Notes |
 |---|---|---|
 | Primary | OpenAI — `reasoning` tier for router/resolution/escalation, `fast` tier for triage/clarify/judge | exact model names are set by you in `config/settings.yaml` |
-| Fallback | Groq free tier — `openai/gpt-oss-120b` / `openai/gpt-oss-20b` | free, fast; limited daily quota → used only for fallback, never for evals |
+| Fallback | Groq free tier — `openai/gpt-oss-120b` / `openai/gpt-oss-20b` | free, fast; limited daily quota → used only for fallback |
+| Evals | OpenAI `gpt-5.4-mini` (reasoning + judge) / `gpt-5.4-nano` (fast) | cheap, same family as real time, no fallback |
 | Offline | `mock` — deterministic heuristics | for tests and key-less demos; not a quality benchmark |
 
 Per call: primary → schema retry (`max_retries`) → on API error/timeout/429/not configured → fallback → all failed →
 `LLMUnavailable` → node safe default (heuristic triage, L2 route, template escalation/clarification). The audit log
 records which provider answered every call.
+
+## 8b. Memory
+
+- Short-term: LangGraph `SqliteSaver` checkpoints each run (pause for approval, resume after restart).
+- Long-term (chat): per-store **episodic** (past tickets) and **semantic** (store facts) memory in LangGraph
+  `SqliteStore` with semantic search and 90-day TTL; recalled after triage, written after the reply. See
+  `docs/MEMORY.md`.
 
 ## 9. Observability & audit
 
@@ -206,7 +216,8 @@ records which provider answered every call.
 
 ## 10. Scale-up path ("think big")
 
-1. **More incident types:** add runbooks + enable the category in `pilot.deep_categories`; automations in
+1. **More incident types:** all six dataset categories are in scope today. A new type = runbooks + the category in
+   `pilot.deep_categories` (leave it out at first to keep guided fixes under human review) + automations in
    `config/automations.yaml`. No code change.
 2. **More brands/regions:** dataset paths and SOP thresholds are configuration; the data service is a thin SQL layer
    that maps to Snowflake views.

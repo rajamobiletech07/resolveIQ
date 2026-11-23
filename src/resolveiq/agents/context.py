@@ -17,6 +17,17 @@ ASSET_ID_RE = re.compile(r"\b[A-Z]{2,4}-\d{4}-[A-Z]?\d{1,2}\b")   # e.g. PRN-001
 STORE_ID_RE = re.compile(r"\bSW-\d{4}\b")
 
 
+def _asset_from_memory(svc: Services, memory: dict[str, Any] | None, category: str) -> str | None:
+    expected = EXPECTED_ASSET_TYPES.get(category)
+    for fact in (memory or {}).get("facts", []):
+        for aid in ASSET_ID_RE.findall(fact.get("text", "")):
+            asset = svc.data.get_asset(aid)
+            if asset and asset.get("store_id") == (memory or {}).get("store_id") and (
+                    not expected or asset["asset_type"] in expected):
+                return aid
+    return None
+
+
 def make_enrich(svc: Services) -> Callable[[AgentState], dict[str, Any]]:
     def enrich(state: AgentState) -> dict[str, Any]:
         ticket = Ticket.model_validate(state["ticket"])
@@ -28,6 +39,10 @@ def make_enrich(svc: Services) -> Callable[[AgentState], dict[str, Any]]:
             if not asset_id and (m := ASSET_ID_RE.search(ticket.text)):
                 asset_id = m.group(0)
                 flags.append("asset_detected_in_text")
+            if not asset_id:  # semantic memory: a remembered store fact names the device ("counter 2 printer is …")
+                asset_id = _asset_from_memory(svc, state.get("memory"), tri.category)
+                if asset_id:
+                    flags.append("asset_from_memory")
             asset = traced_call("lookup-asset", "tool", {"asset_id": asset_id}, lambda: svc.data.get_asset(asset_id),
                                 lambda a: {"found": bool(a), **{k: (a or {}).get(k) for k in (
                                     "asset_type", "make", "system_version", "warranty_expiry")}})

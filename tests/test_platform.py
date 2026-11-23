@@ -9,11 +9,6 @@ def test_tickets_and_labels_loaded(data):
     assert len(data.labels()) == 220
 
 
-def test_index_paths_resolve(data):
-    row = data.train_index()[0]
-    assert data.resolve_index_path(row["filename"]) is not None   # 'raw/...' resolved to tickets/train/
-
-
 def test_known_bug_lookup(data):
     known, bug = data.known_bug("FoodTech POS v4.2.1")
     assert known and "flicker" in bug.known_bugs.lower()
@@ -46,3 +41,26 @@ def test_hybrid_retrieval_finds_printer_runbook(engine):
     hits = engine.svc.kb.search("receipt printer offline not detected on POS", categories=["Printers"])
     assert any(h.doc_path.startswith("runbooks/printer") for h in hits[:3])
     assert all("Printers" in h.text or h.doc_type in ("sop", "faq", "spec", "runbook") for h in hits)
+
+
+def test_duckdb_file_is_built_once_and_opened_read_only(settings, tmp_path):
+    from resolveiq.platform_sim.data_service import DataService
+
+    db = tmp_path / "platform.duckdb"
+    d = DataService(settings.dataset_dir, db)
+    tables = {r["table_name"] for r in d.query("select table_name from duckdb_tables()")}
+    assert {"stores", "assets", "sla", "version_matrix", "tickets", "labels", "train_index", "_meta"} <= tables
+    assert d.is_current()
+    assert {r["category"] for r in d.query("select distinct category from tickets")} >= {
+        "POS", "Printers", "Wi-Fi / Network", "Soft Serve", "Online Orders", "Kiosks"}
+    assert "contact_phone" not in {r["column_name"] for r in d.query(
+        "select column_name from duckdb_columns() where table_name = 'tickets'")}   # no contact data in the table
+    with pytest.raises(Exception):
+        d.con.execute("create table x (a int)")                                     # app connection is read-only
+    d2 = DataService(settings.dataset_dir, db)                                      # second open reuses the file
+    assert d2.get_store("SW-0003")["store_id"] == "SW-0003"
+
+
+def test_every_category_has_an_automation(engine):
+    for cat in ("POS", "Printers", "Wi-Fi / Network", "Soft Serve", "Online Orders", "Kiosks"):
+        assert engine.svc.catalog.for_category(cat), cat

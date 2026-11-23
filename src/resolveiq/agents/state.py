@@ -12,6 +12,7 @@ class AgentState(TypedDict, total=False):
     source: str                      # chat | ticket | batch | eval | cli
     hitl_mode: str                   # interactive | auto_approve | auto_reject
     session_id: str                  # Langfuse session (chat conversation or approval thread)
+    store_id: str | None             # memory namespace (resolved before the run)
     # input
     raw_ticket: dict[str, Any]
     ticket: dict[str, Any] | None
@@ -20,6 +21,8 @@ class AgentState(TypedDict, total=False):
     # node outputs
     triage: dict[str, Any]
     enrichment: dict[str, Any]
+    memory: dict[str, Any]           # recalled long-term store memory
+    memory_update: dict[str, Any]    # what this run saved to memory
     retrieval_query: str
     retrieved: list[dict[str, Any]]
     routing: dict[str, Any]

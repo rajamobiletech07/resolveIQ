@@ -172,44 +172,90 @@ class KBIndex:
         docs = len({c.doc_path for c in chunks})
         return {"status": "built", "chunks": len(chunks), "documents": docs, "fingerprint": fp}
 
+    def ingest(self, force: bool = False) -> dict[str, Any]:
+        """Build the embedding cache if needed, then (re)load the vector store — the Qdrant server in server mode."""
+        result = self.build(force=force)
+        self._client = None
+        if force and self.cfg.qdrant_mode == "server":  # make sure the server copy is replaced too
+            meta = json.loads(self.meta_path.read_text())
+            self.chunks = [Chunk(**c) for c in meta["chunks"]]
+            self._push(self._connect(), np.load(self.cache_path, allow_pickle=True), meta["fingerprint"])
+        self._ensure_loaded()
+        result.update({"vector_store": self.cfg.qdrant_mode,
+                       "qdrant_url": self.cfg.qdrant_url if self.cfg.qdrant_mode == "server" else None,
+                       "collection": self.cfg.collection})
+        return result
+
     def is_built(self) -> bool:
         return self.cache_path.exists() and self.meta_path.exists()
 
     # ------------------------------------------------------------------ qdrant
+    def _connect(self) -> Any:
+        from qdrant_client import QdrantClient
+
+        if self.cfg.qdrant_mode != "server":
+            return QdrantClient(location=":memory:")
+        client = QdrantClient(url=self.cfg.qdrant_url, timeout=30)
+        try:
+            client.get_collections()
+        except Exception as exc:  # noqa: BLE001 - turn a connection error into an actionable message
+            raise RuntimeError(
+                f"Qdrant server not reachable at {self.cfg.qdrant_url}. Start it with "
+                "`docker compose -f infra/qdrant/docker-compose.yml up -d`, or set retrieval.qdrant_mode: embedded."
+            ) from exc
+        return client
+
+    def _collection_current(self, client: Any, fingerprint: str, n_chunks: int) -> bool:
+        name = self.cfg.collection
+        if not client.collection_exists(name):
+            return False
+        if (client.count(name, exact=True).count or 0) != n_chunks:
+            return False
+        points, _ = client.scroll(name, limit=1, with_payload=["fingerprint"])
+        return bool(points) and (points[0].payload or {}).get("fingerprint") == fingerprint
+
+    def _push(self, client: Any, cache: Any, fingerprint: str) -> None:
+        """(Re)create the collection and upload every chunk with its dense + BM25 vectors."""
+        from qdrant_client import models
+
+        name = self.cfg.collection
+        if client.collection_exists(name):
+            client.delete_collection(name)
+        client.create_collection(
+            name,
+            vectors_config={"dense": models.VectorParams(size=cache["dense"].shape[1], distance=models.Distance.COSINE)},
+            sparse_vectors_config={"bm25": models.SparseVectorParams(modifier=models.Modifier.IDF)},
+        )
+        if self.cfg.qdrant_mode == "server":  # payload indexes speed up the category / doc filters on a real server
+            client.create_payload_index(name, "categories", models.PayloadSchemaType.KEYWORD)
+            client.create_payload_index(name, "doc_type", models.PayloadSchemaType.KEYWORD)
+        points = [
+            models.PointStruct(
+                id=i,
+                vector={"dense": cache["dense"][i].tolist(),
+                        "bm25": models.SparseVector(indices=[int(x) for x in cache["sparse_idx"][i]],
+                                                    values=[float(x) for x in cache["sparse_val"][i]])},
+                payload={**asdict(c), "fingerprint": fingerprint},
+            )
+            for i, c in enumerate(self.chunks)
+        ]
+        for start in range(0, len(points), 256):
+            client.upsert(name, points[start:start + 256], wait=True)
+
     def _ensure_loaded(self) -> Any:
+        """Connect to the vector store. Server mode reuses the collection when it matches the KB fingerprint
+        (written by `main.py ingest`); embedded mode loads the cached vectors into memory on every start."""
         with self._lock:
             if self._client is not None:
                 return self._client
             if not self.is_built() or json.loads(self.meta_path.read_text()).get("fingerprint") != self.kb_fingerprint():
                 self.build()
-            from qdrant_client import QdrantClient, models
-
             meta = json.loads(self.meta_path.read_text())
             self.chunks = [Chunk(**c) for c in meta["chunks"]]
             cache = np.load(self.cache_path, allow_pickle=True)
-            if self.cfg.qdrant_mode == "server":
-                client = QdrantClient(url=self.cfg.qdrant_url)
-            else:
-                client = QdrantClient(location=":memory:")
-            name = self.cfg.collection
-            if client.collection_exists(name):
-                client.delete_collection(name)
-            client.create_collection(
-                name,
-                vectors_config={"dense": models.VectorParams(size=cache["dense"].shape[1], distance=models.Distance.COSINE)},
-                sparse_vectors_config={"bm25": models.SparseVectorParams(modifier=models.Modifier.IDF)},
-            )
-            points = [
-                models.PointStruct(
-                    id=i,
-                    vector={"dense": cache["dense"][i].tolist(),
-                            "bm25": models.SparseVector(indices=[int(x) for x in cache["sparse_idx"][i]],
-                                                        values=[float(x) for x in cache["sparse_val"][i]])},
-                    payload=asdict(c),
-                )
-                for i, c in enumerate(self.chunks)
-            ]
-            client.upsert(name, points, wait=True)
+            client = self._connect()
+            if not self._collection_current(client, meta["fingerprint"], len(self.chunks)):
+                self._push(client, cache, meta["fingerprint"])
             self._client = client
             self._dense_matrix = cache["dense"]
             return client
@@ -254,4 +300,6 @@ class KBIndex:
             by_type[c["doc_type"]] = by_type.get(c["doc_type"], 0) + 1
         return {"built": True, "chunks": len(chunks), "documents": len({c["doc_path"] for c in chunks}),
                 "by_type": by_type, "fingerprint": meta["fingerprint"], "mode": self.cfg.qdrant_mode,
+                "collection": self.cfg.collection,
+                "qdrant_url": self.cfg.qdrant_url if self.cfg.qdrant_mode == "server" else None,
                 "up_to_date": meta["fingerprint"] == self.kb_fingerprint()}

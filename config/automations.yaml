@@ -37,3 +37,34 @@ automations:
     read_only: false
     description: Restarts the self-order kiosk application remotely.
     simulated_result: Kiosk application restarted; attract screen displayed.
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # DRAFT (2026-11-22) — added for the all-category rollout, derived from the runbooks noted on each entry.
+  # Review before relying on them in a demo; like every entry, they always need a human approval click.
+  - id: online_orders_integration_status
+    name: Read aggregator integration status and sync log
+    categories: [Online Orders]
+    risk: low
+    read_only: true
+    status: draft
+    source: runbooks/online-orders-aggregator-disconnect.md (Step 2), runbooks/online-orders-menu-mismatch.md (Sync Error Log)
+    description: Reads the Zomato/Swiggy integration status, last successful menu sync and the last 10 sync / webhook attempts from the ServeWell Online Portal.
+    simulated_result: "Zomato: Online, last sync 12 min ago. Swiggy: Expired Token since 09:42, last 4 webhook deliveries failed (ERR_WEBHOOK_FAILED)."
+  - id: online_orders_menu_refresh
+    name: Force a menu refresh to the aggregators
+    categories: [Online Orders]
+    risk: low
+    read_only: false
+    status: draft
+    source: runbooks/online-orders-menu-mismatch.md (Scenario A, Force Menu Refresh)
+    description: Triggers the portal's Force Menu Refresh so the current POS menu, prices and availability are pushed to Zomato and Swiggy.
+    simulated_result: Sync completed successfully for Zomato and Swiggy (menu version updated 90 s ago).
+  - id: soft_serve_remote_diagnostics
+    name: Read soft-serve machine diagnostics
+    categories: [Soft Serve]
+    risk: low
+    read_only: true
+    status: draft
+    source: system-specs/frostypro-soft-serve.md (Remote Diagnostics enabled), runbooks/soft-serve-error-codes.md (Diagnostics / System Status)
+    description: Reads the machine's recent error history, temperature log and motor status through the ServeWell Management Portal (network-connected machines only).
+    simulated_result: "Error history: E04 x3 in last 2 h; hopper temp 4.1 °C (normal), barrel temp -6.8 °C (normal); motor status OK."

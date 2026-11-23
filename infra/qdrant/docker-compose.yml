@@ -1,0 +1,19 @@
+# Qdrant vector database for the ResolveIQ knowledge base (retrieval.qdrant_mode: server in config/settings.yaml).
+#
+#   docker compose -f infra/qdrant/docker-compose.yml up -d     # start (REST :6333, gRPC :6334)
+#   open http://localhost:6333/dashboard                         # web UI: collections, points, search
+#   docker compose -f infra/qdrant/docker-compose.yml down       # stop (data kept in the named volume)
+#
+# Image version matches the qdrant-client in uv.lock (1.20.x). Bound to 127.0.0.1 only; no API key (local POC).
+name: resolveiq-qdrant
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    ports:
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    restart: unless-stopped
+volumes:
+  qdrant_storage:

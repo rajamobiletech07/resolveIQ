@@ -132,7 +132,7 @@ class ResolveIQ:
         ticket_id = str(raw_ticket.get("ticket_id"))
         self.svc.audit.start_run(thread_id, ticket_id, source)
         init = {"run_id": thread_id, "source": source, "hitl_mode": hitl_mode, "raw_ticket": raw_ticket,
-                "session_id": session_id or thread_id,
+                "session_id": session_id or thread_id, "store_id": self._store_hint(raw_ticket),
                 "guardrails": [], "trace": [], "llm_calls": [], "errors": []}
         return self._traced_invoke(trace_name="handle-ticket", payload=init, root_input=_root_input(raw_ticket),
                                    thread_id=thread_id, session_id=session_id, store_id=self._store_hint(raw_ticket),
@@ -188,5 +188,3 @@ class ResolveIQ:
     def get(self, thread_id: str) -> RunOutcome:
         return self._outcome(thread_id)
 
-    def mermaid(self) -> str:
-        return self.graph.get_graph().draw_mermaid()

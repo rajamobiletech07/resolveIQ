@@ -47,8 +47,9 @@ class LLMConfig(BaseModel):
 
 
 class EvalConfig(BaseModel):
-    provider: str = "groq"
+    provider: str = "openai"
     fallback_provider: str = "none"
+    models: ProviderModels | None = None   # eval-only model names for `provider` (None = the provider's own)
     max_retries: int = 2
     rate_limit_retries: int = 6
     stop_after_consecutive_failures: int = 3
@@ -57,6 +58,7 @@ class EvalConfig(BaseModel):
 class PathsConfig(BaseModel):
     dataset_dir: Path
     runtime_dir: Path
+    platform_db: Path | None = None   # DuckDB file of the structured platform data; None = in-memory (tests)
 
 
 class RetrievalConfig(BaseModel):
@@ -82,7 +84,8 @@ class PriorityConfig(BaseModel):
 
 
 class PilotConfig(BaseModel):
-    deep_categories: list[str] = Field(default_factory=lambda: ["Printers"])
+    deep_categories: list[str] = Field(default_factory=lambda: ["POS", "Printers", "Wi-Fi / Network", "Soft Serve",
+                                                                 "Online Orders", "Kiosks"])
     deep_subcategories: list[str] = Field(default_factory=list)
 
 
@@ -91,6 +94,17 @@ class HITLConfig(BaseModel):
     approve_p1: bool = True
     review_low_confidence: bool = True
     review_outside_pilot: bool = True
+
+
+class MemoryConfig(BaseModel):
+    enabled: bool = True
+    sources: list[str] = Field(default_factory=lambda: ["chat"])
+    db: Path = Path("runtime/memory.db")
+    ttl_days: float = 90
+    repeat_issue_window_days: float = 7
+    max_episodes: int = 3
+    max_facts: int = 5
+    min_fact_confidence: float = 0.7
 
 
 class ObservabilityConfig(BaseModel):
@@ -110,6 +124,7 @@ class Settings(BaseModel):
     priority: PriorityConfig = PriorityConfig()
     pilot: PilotConfig
     hitl: HITLConfig
+    memory: MemoryConfig = MemoryConfig()
     observability: ObservabilityConfig
 
     # ---- convenience -------------------------------------------------------
@@ -153,10 +168,13 @@ def load_settings(path: str | Path | None = None, overrides: dict[str, Any] | No
             node = node.setdefault(key, {})
         node[leaf] = value
 
-    for key in ("dataset_dir", "runtime_dir"):
-        raw["paths"][key] = _resolve(raw["paths"][key])
+    for key in ("dataset_dir", "runtime_dir", "platform_db"):
+        if raw["paths"].get(key):
+            raw["paths"][key] = _resolve(raw["paths"][key])
     for key in ("audit_db", "itsm_db", "checkpoint_db"):
         raw["observability"][key] = _resolve(raw["observability"][key])
+    if "memory" in raw and raw["memory"].get("db"):
+        raw["memory"]["db"] = _resolve(raw["memory"]["db"])
 
     settings = Settings.model_validate(raw)
     settings.runtime_dir.mkdir(parents=True, exist_ok=True)

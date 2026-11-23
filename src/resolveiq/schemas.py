@@ -217,3 +217,14 @@ class HITLDecision(BaseModel):
     approved: bool
     reviewer: str = "L1 agent"
     note: str = ""
+
+
+# --------------------------------------------------------------------------- long-term memory
+class StoreFact(BaseModel):
+    text: str = Field(description="One durable, reusable fact about the store's IT setup, written as a sentence.")
+    kind: Literal["asset", "location", "environment", "recurring_issue", "preference"]
+    confidence: float = Field(ge=0, le=1, description="How sure the ticket supports this fact, 0-1.")
+
+
+class StoreFacts(BaseModel):
+    facts: list[StoreFact] = Field(default_factory=list, description="0-3 new facts; empty if nothing durable.")

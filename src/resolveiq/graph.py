@@ -1,6 +1,6 @@
 """LangGraph wiring: a supervised workflow of specialist nodes.
 
-  input_guard → triage → enrich → retrieve → router ─┬─ l1_* ───────────► resolve → output_guard ─┬─► hitl_gate → act
+  input_guard → triage → recall_memory → enrich → retrieve → router ─┬─ l1_* ───────────► resolve → output_guard ─┬─► hitl_gate → act
                                                      ├─ l2_escalation ──► escalate ───────────────┘│      │
                                                      ├─ needs_clarification ► clarify ──────────────┼──────┤ (rejected
                                                      └─ non_it ──────────► redirect ────────────────┘      │  review →
@@ -20,6 +20,7 @@ from langgraph.graph import END, START, StateGraph
 from resolveiq.agents.action import after_hitl, make_act, make_hitl_gate
 from resolveiq.agents.context import make_enrich, make_retrieve, retrieval_request
 from resolveiq.agents.intake import make_input_guard, make_triage
+from resolveiq.agents.memory_nodes import make_recall_memory, make_update_memory
 from resolveiq.agents.resolution import (make_clarify, make_escalate, make_output_guard, make_redirect,
                                          make_resolve)
 from resolveiq.agents.router import make_router
@@ -66,6 +67,19 @@ NODE_TRACE: dict[str, dict[str, Any]] = {
         "out": lambda s, o: _pick(o.get("triage"), "category", "subcategory", "summary", "is_it_issue", "is_vague",
                                   "sentiment", "error_codes", "steps_already_tried", "customer_requests_escalation",
                                   "mentions_prior_fix", "category_corrected", "confidence", "source")},
+    "recall_memory": {
+        "name": "recall-store-memory", "type": "retriever",
+        "in": lambda s: {"store_id": s.get("store_id"), "query": f"{_t(s).get('subject', '')} {(s.get('triage') or {}).get('summary', '')}",
+                         "category": (s.get("triage") or {}).get("category")},
+        "out": lambda s, o: {k: v for k, v in (o.get("memory") or {}).items() if k in (
+            "enabled", "reason", "repeat_issue")} | {
+            "facts": [f["text"] for f in (o.get("memory") or {}).get("facts", [])],
+            "episodes": [{k: e.get(k) for k in ("ticket_id", "date", "route", "summary", "relevance")}
+                         for e in (o.get("memory") or {}).get("episodes", [])]}},
+    "update_memory": {
+        "name": "update-store-memory", "type": "chain",
+        "in": lambda s: {"store_id": (s.get("memory") or {}).get("store_id"), "route": s.get("route")},
+        "out": lambda s, o: o.get("memory_update") or {"skipped": True}},
     "enrich": {
         "name": "enrich-ticket", "type": "chain",
         "in": lambda s: {**_pick(_t(s), "store_id", "asset_id", "system_version", "priority"),
@@ -154,10 +168,11 @@ def traced(node: str, fn: Callable[[AgentState], dict[str, Any]]) -> Callable[[A
 
 def build_graph(svc: Services, checkpointer: Any = None) -> Any:
     makers = {
-        "input_guard": make_input_guard, "triage": make_triage, "enrich": make_enrich, "retrieve": make_retrieve,
+        "input_guard": make_input_guard, "triage": make_triage, "recall_memory": make_recall_memory,
+        "enrich": make_enrich, "retrieve": make_retrieve,
         "router": make_router, "resolve": make_resolve, "output_guard": make_output_guard,
         "escalate": make_escalate, "clarify": make_clarify, "redirect": make_redirect,
-        "hitl_gate": make_hitl_gate, "act": make_act,
+        "hitl_gate": make_hitl_gate, "act": make_act, "update_memory": make_update_memory,
     }
     g = StateGraph(AgentState)
     for name, make in makers.items():
@@ -165,7 +180,8 @@ def build_graph(svc: Services, checkpointer: Any = None) -> Any:
 
     g.add_edge(START, "input_guard")
     g.add_conditional_edges("input_guard", _after_input, ["triage", "act"])
-    g.add_edge("triage", "enrich")
+    g.add_edge("triage", "recall_memory")
+    g.add_edge("recall_memory", "enrich")
     g.add_edge("enrich", "retrieve")
     g.add_edge("retrieve", "router")
     g.add_conditional_edges("router", _after_router, ["resolve", "escalate", "clarify", "redirect"])
@@ -175,5 +191,6 @@ def build_graph(svc: Services, checkpointer: Any = None) -> Any:
     g.add_edge("clarify", "act")
     g.add_edge("redirect", "act")
     g.add_conditional_edges("hitl_gate", after_hitl, ["escalate", "act"])
-    g.add_edge("act", END)
+    g.add_edge("act", "update_memory")
+    g.add_edge("update_memory", END)
     return g.compile(checkpointer=checkpointer)

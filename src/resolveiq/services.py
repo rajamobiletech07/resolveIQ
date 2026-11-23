@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from resolveiq.config import PROJECT_ROOT, Settings, get_settings
 from resolveiq.llm.provider import LLMGateway
+from resolveiq.memory.store import StoreMemory
 from resolveiq.observability.audit import AuditLog
 from resolveiq.platform_sim.data_service import DataService
 from resolveiq.platform_sim.itsm_mock import ITSM, AutomationCatalog
@@ -20,16 +21,23 @@ class Services:
     catalog: AutomationCatalog
     llm: LLMGateway
     audit: AuditLog
+    memory: StoreMemory      # long-term per-store memory (episodic + semantic)
 
 
 def build_services(settings: Settings | None = None) -> Services:
     settings = settings or get_settings()
     audit = AuditLog(settings.observability.audit_db)
-    data = DataService(settings.dataset_dir)
+    data = DataService(settings.dataset_dir, settings.paths.platform_db)
+    kb = KBIndex(settings, systems_vocab=data.known_systems())
+
+    def embed(texts: list[str]) -> list[list[float]]:  # same local embedding model as the KB (no API calls)
+        return [v.tolist() for v in kb._models()[0].embed(texts)]
+
     return Services(
         settings=settings,
         data=data,
-        kb=KBIndex(settings, systems_vocab=data.known_systems()),
+        kb=kb,
+        memory=StoreMemory(settings, embed),
         itsm=ITSM(settings.observability.itsm_db),
         catalog=AutomationCatalog(PROJECT_ROOT / "config" / "automations.yaml"),
         llm=LLMGateway(settings, audit),

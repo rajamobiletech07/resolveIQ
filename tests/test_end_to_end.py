@@ -49,6 +49,8 @@ def test_no_provider_degrades_safely(settings, data, tmp_path):
     from resolveiq.engine import ResolveIQ
     s = load_settings(overrides={"llm.provider": "openai", "llm.fallback_provider": "none",
                                  "llm.providers.openai.models.fast": "<unset>",
+                                 "paths.platform_db": None, "retrieval.qdrant_mode": "embedded",
+                                 "memory.db": str(tmp_path / "m.db"),
                                  "observability.itsm_db": str(tmp_path / "i.db"),
                                  "observability.audit_db": str(tmp_path / "a.db"),
                                  "observability.checkpoint_db": str(tmp_path / "c.db")})
@@ -70,3 +72,20 @@ def test_gateway_all_fail_raises(settings):
                                  "llm.providers.openai.models.fast": "<unset>"})
     with pytest.raises(LLMUnavailable):
         LLMGateway(s).structured(task="triage", tier="fast", schema=TriageResult, system="", user="", context={})
+
+
+def test_all_categories_are_in_scope(engine):
+    out = engine.run_text("Self-order kiosk KSK-0003-01 is frozen on the payment screen and does not respond to touch.",
+                          source="test", hitl_mode="auto_approve")
+    s = out.state
+    assert s["routing"]["in_pilot_scope"] is True
+    assert "outside_pilot_scope" not in (s.get("hitl") or {}).get("reasons", [])
+
+
+def test_eval_select_by_category(engine):
+    from resolveiq.evaluation import select
+
+    items = select(engine, "all", category="Soft Serve")
+    assert items and all(engine.svc.data.get_ticket(i)["category"] == "Soft Serve" for i, _ in items)
+    with pytest.raises(ValueError):
+        select(engine, "pilot")

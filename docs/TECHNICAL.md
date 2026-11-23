@@ -10,20 +10,23 @@ operations.
 | Orchestration | LangGraph 1.2 (`StateGraph`, `interrupt`, `Command`), `langgraph-checkpoint-sqlite` | explicit graph, HITL pause/resume, durable checkpoints |
 | LLM clients | `langchain-openai` 1.8, `langchain-groq` 1.2, `langchain-core` 1.8 | one structured-output interface for both providers |
 | Schemas | Pydantic 2 | every LLM output is validated |
-| Vector search | `qdrant-client` 1.20 (embedded `:memory:` or server) | native dense + sparse hybrid with RRF and payload filters |
+| Vector search | `qdrant-client` 1.20 + Qdrant server 1.20.2 in Docker (or embedded `:memory:`) | native dense + sparse hybrid with RRF and payload filters |
 | Embeddings | `fastembed` 0.9 (ONNX, CPU): `BAAI/bge-small-en-v1.5`, `Qdrant/bm25` | free, local, no API dependency |
 | Structured data | DuckDB 2.0 | SQL over CSV/JSON, Snowflake-like |
-| UI | Streamlit 1.67 | Python-only multi-page app |
+| API | FastAPI + uvicorn | REST layer for the React frontend (docs/API.md) |
+| UI | React 19 + Vite + Tailwind (`../../resolveIQfrontend`) | see that project's README |
 | Tracing | Langfuse Python SDK 5.2 + self-hosted Langfuse 4.83 | see docs/OBSERVABILITY.md |
-| Tests | pytest 9 | 41 tests |
+| Long-term memory | LangGraph `SqliteStore` + sqlite-vec + fastembed | see docs/MEMORY.md |
+| Tests | pytest 9 | 60 tests |
 | Runtime | Python 3.12, `uv` | `onnxruntime` pinned to a release with Intel-Mac wheels via `tool.uv.required-environments` |
 
 ## 2. Repository layout
 
 ```
 ResolveIQ/
-  main.py                      CLI: status | ingest | run | chat | batch | eval | ui
-  config/settings.yaml         providers, models, thresholds, pilot scope, HITL policy, paths
+  main.py                      CLI: status | ingest | run | chat | eval | api
+  config/settings.yaml         providers, models, eval models, thresholds, category scope, HITL policy, paths
+  infra/qdrant/                Qdrant server (docker compose)
   config/automations.yaml      pre-approved automation catalog (simulated)
   .env / .env.example          API keys (OPENAI_API_KEY, GROQ_API_KEY, LANGFUSE_*)
   src/resolveiq/
@@ -34,6 +37,9 @@ ResolveIQ/
     engine.py                  ResolveIQ.run / run_text / resume / get  (public API)
     graph.py                   LangGraph wiring
     evaluation.py              eval harness + metrics + markdown report
+    test_messages.py           prepared chat test messages (served by the API)
+    api/                       FastAPI app (app.py) + runtime (engines per provider, batch jobs)
+    memory/store.py            long-term per-store memory (SqliteStore)
     agents/
       state.py                 AgentState (append-only trace/guardrails/llm_calls/errors)
       prompts.py               system prompts; ticket wrapped in <ticket> as untrusted data
@@ -48,10 +54,9 @@ ResolveIQ/
     llm/mock.py                offline deterministic provider
     platform_sim/              data_service (DuckDB), kb_index (Qdrant), itsm_mock (SQLite + catalog)
     observability/             audit (SQLite), tracing (Langfuse SDK v5: observations, masking, scores)
-  app/                         Streamlit: Home + pages/1_Chat … 6_Batch, common.py, test_messages.py
-  scripts/                     run_batch.py, bench_llm.py
+  scripts/                     langfuse_local.sh (self-hosted Langfuse)
   evals/                       run_eval.py, chaos_expected.yaml (DRAFT)
-  tests/                       rules, guardrails, platform, end-to-end
+  tests/                       rules, guardrails, platform, end-to-end, tracing, memory, API
   runtime/                     (git-ignored) audit.db, itsm.db, checkpoints.db, kb_cache.npz, kb_chunks.json, eval/
 ```
 
@@ -121,12 +126,13 @@ Tasks and tiers: triage=fast, route=reasoning, resolve=reasoning, escalate=reaso
 | output | automation allow-list (id + category) | `policy.py` | drop automation |
 | output | minimum grounded steps (2) | `agents/resolution.py` | downgrade to L2 |
 | output | confidence gate (0.60) | `guardrails/confidence.py` | HITL review |
-| action | HITL for automations, P1 paging, low confidence, outside pilot, injection | `agents/action.py` | pause |
+| action | HITL for automations, P1 paging, low confidence, outside scope (`pilot.deep_categories`), injection | `agents/action.py` | pause |
 
 ## 7. Evaluation (`evaluation.py`)
 
-Splits: `dev` (~70% of 220 labeled, hash-stratified), `holdout` (~30%), `all`, `pilot` (Printers + POS/Printer
-Integration), `chaos` (36 unlabeled, scored against `evals/chaos_expected.yaml`).
+Splits: `dev` (~70% of 220 labeled, hash-stratified), `holdout` (~30%), `all`, `chaos` (36 unlabeled, scored
+against `evals/chaos_expected.yaml`). `--category` restricts any split to one category; every report includes a
+per-category breakdown (`metrics["by_category"]`). The judge runs on the reasoning tier.
 
 | Metric | Definition | Target |
 |---|---|---|
@@ -151,22 +157,24 @@ separate DBs under `runtime/eval/`.
 | Key | Default | Meaning |
 |---|---|---|
 | `paths.dataset_dir` | `../../phdata-ml-pc-india` | dataset root (tickets, kb, data, labels) |
+| `paths.platform_db` | `runtime/platform.duckdb` | DuckDB file built by `ingest`, opened read-only (unset = in-memory) |
 | `llm.provider` / `fallback_provider` | openai / groq | real-time; env: `RESOLVEIQ_PROVIDER`, `RESOLVEIQ_FALLBACK_PROVIDER` |
 | `llm.providers.openai.models` | gpt-5.4 / gpt-5.4-mini | reasoning / fast tier |
 | `llm.providers.groq.structured_output_method` | json_schema | function_calling was unreliable on gpt-oss |
-| `evals.provider` / `fallback_provider` | groq / none | evals on the free tier only |
+| `evals.provider` / `fallback_provider` | openai / none | evals on cheap OpenAI models, no fallback |
+| `evals.models` | gpt-5.4-mini / gpt-5.4-nano | eval-only reasoning / fast models (judge = reasoning) |
 | `evals.rate_limit_retries` / `stop_after_consecutive_failures` | 6 / 3 | wait out 429s; stop when quota is gone |
 | `llm.providers.<p>.models.reasoning/fast` | placeholders for OpenAI | **you fill OpenAI names** |
 | `llm.providers.<p>.structured_output_method` | function_calling | or json_schema / json_mode |
 | `llm.providers.<p>.price_per_million` | 0 | fill for cost reporting |
-| `retrieval.qdrant_mode` | embedded | `server` uses `qdrant_url` (docker compose) |
+| `retrieval.qdrant_mode` | server | Qdrant at `qdrant_url` (`infra/qdrant`); `embedded` = in-process, no Docker |
 | `retrieval.top_k` / `prefetch_k` | 6 / 25 | chunks to agents / candidates per retriever |
 | `guardrails.confidence_threshold` | 0.60 | HITL below this |
 | `guardrails.min_grounded_steps` | 2 | else downgrade to L2 |
 | `guardrails.grounding_min_overlap` | 0.15 | step/chunk content-word overlap |
 | `guardrails.forbidden_action_terms` | list | human-only actions |
 | `priority.max_shift` | 1 | cap on SOP override net change |
-| `pilot.deep_categories` / `deep_subcategories` | [Printers] / [Printer Integration] | full guided scope |
+| `pilot.deep_categories` / `deep_subcategories` | all six categories / [] | full guided scope; a category left out needs human review for guided fixes |
 | `hitl.*` | all true | which situations need a human |
 | `observability.langfuse` | auto | on when LANGFUSE keys set; `off` disables |
 | `observability.langfuse_environment` | development | Langfuse environment (evals use `evaluation`) |
@@ -174,7 +182,8 @@ separate DBs under `runtime/eval/`.
 ## 9. Extending
 
 - **New category / brand:** add runbooks to the KB folder (index rebuilds automatically on fingerprint change), add
-  the category to `pilot.deep_categories`, add automations to `config/automations.yaml`, add keywords to
+  the category to `pilot.deep_categories`, add automations to `config/automations.yaml` (entries marked
+  `status: draft` came from the runbooks and await review), add keywords to
   `kb_index.PREFIX_CATEGORY` if file names use a new prefix.
 - **New rule:** add to `evaluate_routing_rules` with a rule id + test in `tests/test_rules.py`.
 - **New provider:** add a block under `llm.providers` and a client branch in `LLMGateway._client`.
@@ -182,11 +191,12 @@ separate DBs under `runtime/eval/`.
 
 ## 10. Known limitations (be candid)
 
-- Evals run on Groq gpt-oss (free tier), while real-time uses OpenAI gpt-5.4: eval numbers describe the fallback
-  models, not the production models. The free tier's daily cap limits an eval day to ~90 tickets.
+- Evals run on gpt-5.4-mini / gpt-5.4-nano while real time uses gpt-5.4 / gpt-5.4-mini: eval numbers are a
+  slightly conservative estimate of production quality.
 - Grounding check is lexical (cheap, explainable); paraphrased-but-wrong steps can pass — mitigated by citation
   requirement, LLM-judge in evals, and HITL for low confidence. Next step: NLI/LLM entailment check on a sample.
-- Chat intake cannot detect `UNKNOWN_SYSTEM` unless a `system_version` is given (use Ticket Runner for those cases).
+- Chat intake cannot detect `UNKNOWN_SYSTEM` unless a `system_version` is given (use the Ticket console for those cases).
 - Chaos expectations are a draft pending your review.
-- Qdrant `server` mode is wired but was not exercised in this build (embedded mode is the default).
+- Automations for Soft Serve and Online Orders are drafts derived from the runbooks (`status: draft`); all
+  automations are simulated.
 - Similar-ticket search is token overlap over 26 resolved tickets; production would use the vector index.

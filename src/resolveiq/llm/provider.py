@@ -32,7 +32,8 @@ SCHEMA_ERROR_CODES = ("json_validate_failed", "tool_use_failed")
 # Langfuse generation names (stable, verb-first; evaluators and dashboards target these)
 GENERATION_NAMES = {"triage": "classify-ticket", "route": "decide-route", "resolve": "generate-guidance",
                     "escalate": "summarize-escalation", "clarify": "write-clarifying-questions",
-                    "judge": "judge-resolution"}
+                    "judge": "judge-resolution",
+                    "extract_facts": "extract-store-facts"}
 
 
 def is_rate_limit(exc: Exception) -> bool:

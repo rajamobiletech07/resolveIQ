@@ -5,6 +5,7 @@ from typing import Any, Callable
 
 from resolveiq.agents.prompts import (CLARIFY_SYSTEM, ESCALATE_SYSTEM, RESOLVE_SYSTEM, dumps, excerpts_block,
                                       ticket_block)
+from resolveiq.agents.memory_nodes import memory_block
 from resolveiq.agents.state import AgentState, llm_meta
 from resolveiq.guardrails.confidence import combine
 from resolveiq.guardrails.grounding import check_grounding
@@ -33,6 +34,7 @@ def make_resolve(svc: Services) -> Callable[[AgentState], dict[str, Any]]:
         automations = [] if state["route"] == "l1_self_service" else svc.catalog.for_category(tri.get("category"))
         user = (f"{ticket_block(ticket)}\n<triage>\n{dumps(tri)}\n</triage>\n"
                 f"<asset_and_history>\n{dumps(_enr_context(enr))}\n</asset_and_history>\n"
+                f"{memory_block(state.get('memory'))}\n"
                 f"<automation_catalog>\n{dumps([{k: a[k] for k in ('id', 'name', 'description')} for a in automations])}"
                 f"\n</automation_catalog>\n<knowledge_base>\n{excerpts_block(chunks)}\n</knowledge_base>")
         with svc.audit.node(state["run_id"], "resolve", ticket["ticket_id"]) as log:
@@ -146,7 +148,8 @@ def make_escalate(svc: Services) -> Callable[[AgentState], dict[str, Any]]:
         if state.get("hitl", {}).get("decision") and not state["hitl"]["decision"]["approved"]:
             reasons.append(f"Human reviewer rejected the L1 answer: {state['hitl']['decision'].get('note') or 'no note'}")
         user = (f"{ticket_block(ticket)}\n<triage>\n{dumps(tri)}\n</triage>\n<facts>\n{dumps(_enr_context(enr))}\n"
-                f"</facts>\n<escalation_reasons>\n{dumps(reasons)}\n</escalation_reasons>")
+                f"</facts>\n<escalation_reasons>\n{dumps(reasons)}\n</escalation_reasons>\n"
+                f"{memory_block(state.get('memory'))}")
         calls, errors = [], []
         with svc.audit.node(state["run_id"], "escalate", ticket["ticket_id"]) as log:
             try:
@@ -162,6 +165,9 @@ def make_escalate(svc: Services) -> Callable[[AgentState], dict[str, Any]]:
                 errors.append(str(exc))
             asset = enr.get("asset") or {}
             steps = list(tri.get("steps_already_tried", [])) + [h.get("note", "") for h in ticket.get("ticket_history", [])]
+            repeat = (state.get("memory") or {}).get("repeat_issue")
+            if repeat:  # the earlier guided fix is part of what was already tried
+                steps += [f"(given in {repeat['ticket_id']}, {repeat['date'][:10]}) {s}" for s in repeat.get("steps_given") or []]
             prio = enr.get("priority_final", "P3")
             notify = ["it-l2@servewell.in"]
             if prio == "P1":
