@@ -49,6 +49,31 @@ evals:
   max_retries: 2              # schema retries per call
   rate_limit_retries: 6       # wait (retry-after, max rate_limit_max_wait_s) and retry instead of failing
   stop_after_consecutive_failures: 3   # e.g. daily quota exhausted -> stop with partial results
+  concurrency: 3              # tickets in flight: agent runs + judge stay serialized, RAGAS scoring overlaps
+  # RAG metrics computed with the RAGAS library (only when the eval provider is openai).
+  ragas:
+    enabled: true
+    tier: reasoning             # evaluator LLM tier -> gpt-5.4-mini
+    max_tokens: 4096            # GPT-5 models need room for structured output
+    answer_relevancy_strictness: 3   # questions generated per answer (RAGAS default)
+    # Answer relevancy / answer correctness similarity use the local fastembed model of retrieval.dense_model.
+  # Langfuse: every eval run becomes an experiment over this dataset (all labeled + chaos tickets).
+  langfuse_dataset: servewell-tickets
+  # KPI targets (percent, higher is better). Agreed 2026-12-01; change here, not in code.
+  targets:
+    routing_accuracy: 85
+    escalation_recall: 95
+    escalation_precision: 75
+    retrieval_doc_hit_at_k: 90
+    grounded_step_rate: 95
+    chaos_pass_rate: 80
+    task_completion_rate: 85
+    escalation_package_completeness: 90
+    faithfulness: 90
+    answer_relevancy: 85
+    context_precision: 80
+    context_recall: 80
+    answer_correctness: 70
 
 retrieval:
   qdrant_mode: server         # server (Qdrant in Docker: infra/qdrant, dashboard :6333/dashboard) | embedded (in-process, no Docker)

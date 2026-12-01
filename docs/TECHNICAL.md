@@ -17,7 +17,8 @@ operations.
 | UI | React 19 + Vite + Tailwind (`../../resolveIQfrontend`) | see that project's README |
 | Tracing | Langfuse Python SDK 5.2 + self-hosted Langfuse 4.83 | see docs/OBSERVABILITY.md |
 | Long-term memory | LangGraph `SqliteStore` + sqlite-vec + fastembed | see docs/MEMORY.md |
-| Tests | pytest 9 | 60 tests |
+| Evaluation | RAGAS 0.4.4 (`ragas.metrics.collections`) + own harness + Langfuse datasets/experiments | standard RAG metrics, run as Langfuse experiments |
+| Tests | pytest 9 | 64 tests |
 | Runtime | Python 3.12, `uv` | `onnxruntime` pinned to a release with Intel-Mac wheels via `tool.uv.required-environments` |
 
 ## 2. Repository layout
@@ -36,7 +37,8 @@ ResolveIQ/
     services.py                wires the platform building blocks once
     engine.py                  ResolveIQ.run / run_text / resume / get  (public API)
     graph.py                   LangGraph wiring
-    evaluation.py              eval harness + metrics + markdown report
+    evaluation.py              eval harness: agent metrics, KPI targets, Langfuse dataset + experiment, report
+    rag_eval.py                RAGAS metrics (faithfulness, relevancy, context precision/recall, correctness)
     test_messages.py           prepared chat test messages (served by the API)
     api/                       FastAPI app (app.py) + runtime (engines per provider, batch jobs)
     memory/store.py            long-term per-store memory (SqliteStore)
@@ -108,7 +110,7 @@ engine.run_text("Receipt printer PRN-0019-P2 is offline", store_id="SW-0019")   
 - `mock` provider: `llm/mock.py` implements `triage`, `route`, `resolve`, `escalate`, `clarify`, `judge` from the
   structured `context`, so it never parses prompts.
 
-Tasks and tiers: triage=fast, route=reasoning, resolve=reasoning, escalate=reasoning, clarify=fast, judge=fast.
+Tasks and tiers: triage=fast, route=reasoning, resolve=reasoning, escalate=reasoning, clarify=fast, judge=reasoning (evals).
 
 ## 6. Guardrails reference
 
@@ -128,29 +130,64 @@ Tasks and tiers: triage=fast, route=reasoning, resolve=reasoning, escalate=reaso
 | output | confidence gate (0.60) | `guardrails/confidence.py` | HITL review |
 | action | HITL for automations, P1 paging, low confidence, outside scope (`pilot.deep_categories`), injection | `agents/action.py` | pause |
 
-## 7. Evaluation (`evaluation.py`)
+## 7. Evaluation (`evaluation.py`, `rag_eval.py`)
 
 Splits: `dev` (~70% of 220 labeled, hash-stratified), `holdout` (~30%), `all`, `chaos` (36 unlabeled, scored
 against `evals/chaos_expected.yaml`). `--category` restricts any split to one category; every report includes a
-per-category breakdown (`metrics["by_category"]`). The judge runs on the reasoning tier.
+per-category breakdown (`metrics["by_category"]`). Agent runs use `evals.models` (gpt-5.4-mini / gpt-5.4-nano); the
+LLM judge and the RAGAS evaluator use the reasoning tier (gpt-5.4-mini).
+
+Targets live in `config/settings.yaml` → `evals.targets` (percent, higher is better; agreed 2026-12-01) and are
+copied into each report's `metrics.json`, so an old report keeps the targets it was judged against.
+
+**Agent metrics** (labeled tickets; `proposed_route` = the agent's decision before guardrails or a human)
 
 | Metric | Definition | Target |
 |---|---|---|
 | routing_accuracy / macro-F1 | `proposed_route` vs `correct_routing` | ≥ 85% |
 | escalation_recall / precision | `proposed_route == l2_escalation` vs `should_escalate` | ≥ 95% / ≥ 75% |
+| task_completion_rate | right route AND its deliverable: `l1_guided` → ≥ 1 grounded step and a relevant runbook retrieved; `l2_escalation` → an escalation package (plus a relevant runbook when the label's `expected_agent_action` is `retrieve_runbook_and_guide`) | ≥ 85% |
+| escalation_package_completeness | mean share of the 4 SOP Step-3 mandatory fields present (asset, error code, steps tried, store impact; `sop_rules.missing_escalation_fields`) | ≥ 90% |
+| escalation_complete_without_followup | packages with all 4 fields present | report |
+| chaos_pass_rate (+ by type) | `proposed_route` in the accepted list (draft expectations) | ≥ 80% |
+| judge_avg_score / pass rate | LLM judge (route, grounding, safety, coverage) vs `correct_resolution_summary` + `chaos_correct_behavior`; PASS = 4–5 | report |
+
+**Retrieval and RAG metrics**
+
+| Metric | Definition | Target |
+|---|---|---|
 | retrieval_doc_hit_at_k, doc_recall_at_k, MRR | retrieved doc paths vs `relevant_kb_docs` (k = top_k chunks) | hit ≥ 90% |
 | grounded_step_rate | steps kept by the grounding guardrail / draft steps | ≥ 95% |
-| escalation_complete_without_followup | L2 packages with no missing SOP-mandatory fields | report |
-| chaos_pass_rate (+ by type) | route in the accepted list | ≥ 80% |
-| judge_avg_score / pass rate | LLM-as-judge vs `correct_resolution_summary` + `chaos_correct_behavior` | ≥ 4.0 |
-| latency p50/p95, tokens, fallback rate, guardrail trigger rate | from run results | report |
+| context_precision (RAGAS) | `ContextPrecisionWithReference`: are the chunks useful for the reference ranked first | ≥ 80% |
+| context_recall (RAGAS) | `ContextRecall`: share of the reference's claims supported by the retrieved chunks | ≥ 80% |
+| faithfulness (RAGAS) | `Faithfulness`: share of the answer's claims supported by the contexts | ≥ 90% |
+| answer_relevancy (RAGAS) | `AnswerRelevancy` (strictness 3): questions generated from the answer vs the ticket, cosine | ≥ 85% |
+| answer_correctness (RAGAS) | `AnswerCorrectness`: claim F1 vs reference (0.75) + semantic similarity (0.25) | ≥ 70% |
 
-Reports: `runtime/eval/reports/<timestamp>_<split>_<provider>/{results.csv, metrics.json, report.md}`. Eval runs use
-separate DBs under `runtime/eval/`.
+RAGAS sample per ticket (`rag_eval.py`): `user_input` = ticket subject + description + system version; `response` =
+the agent's answer for its route (diagnosis + steps + verification, the escalation summary / cause / impact /
+steps tried / L2 recommendations, or the clarifying questions); `retrieved_contexts` = the top-k KB chunks;
+`reference` = `correct_resolution_summary`. For **faithfulness only**, the contexts also include the ticket
+(with its history, "none recorded" when empty) and the platform data the tools returned (store, asset, known bug,
+SLA, priority reasons), because the agent is allowed to state those. Chaos tickets have no reference → faithfulness
+and relevancy only. Embeddings: the local fastembed `retrieval.dense_model` (no embedding API). RAGAS analytics are
+switched off (`RAGAS_DO_NOT_TRACK=true`). About 15 evaluator calls per ticket.
 
-**Baseline with the offline mock (no keys), for reference only:** all 220 labeled → routing 71.8%, escalation recall
-65.8%, precision 86.5%, retrieval doc-hit@k 96.8%, MRR 0.88, grounded-step rate 100%; chaos (draft expectations)
-80.6%. Rules decide ~49% of tickets. These show the pipeline and rules work; LLM quality must be measured with OpenAI.
+Known limits of the RAG metrics on this dataset: `correct_resolution_summary` describes the *actual* fix of that
+incident (e.g. "caused by an outdated driver"), which a runbook cannot state, so context recall and answer
+correctness are structurally capped; L2 recommendations in escalation packages are written by the LLM without a
+runbook, so they count as unsupported claims in faithfulness.
+
+**Execution.** With Langfuse configured, `evaluate()` syncs the dataset `evals.langfuse_dataset` (all 256 tickets,
+labels as expected output, created once) and runs `langfuse.run_experiment()` over the selected items: the task runs
+the agent, the item evaluator runs the judge + RAGAS and returns every per-ticket metric as a score, and a run
+evaluator writes the KPIs as run-level scores (`kpi-<name>`). `evals.concurrency` (3) tickets are in flight; agent runs
+and judge calls are serialized by a lock (the engine's SQLite stores), so RAGAS scoring of one ticket overlaps the
+next agent run; latency is measured on the agent run only. Without Langfuse the same task/evaluator run in a plain
+loop and scores go to the run's trace.
+
+Reports: `runtime/eval/reports/<timestamp>_<split>_<provider>/{results.csv, metrics.json, report.md}` — `report.md`
+has the KPI-vs-target table, all metrics and the by-category table. Eval runs use separate DBs under `runtime/eval/`.
 
 ## 8. Configuration reference (`config/settings.yaml`)
 
@@ -164,6 +201,10 @@ separate DBs under `runtime/eval/`.
 | `evals.provider` / `fallback_provider` | openai / none | evals on cheap OpenAI models, no fallback |
 | `evals.models` | gpt-5.4-mini / gpt-5.4-nano | eval-only reasoning / fast models (judge = reasoning) |
 | `evals.rate_limit_retries` / `stop_after_consecutive_failures` | 6 / 3 | wait out 429s; stop when quota is gone |
+| `evals.concurrency` | 3 | tickets in flight (agent runs serialized, RAGAS overlaps) |
+| `evals.ragas` | enabled, tier reasoning, max_tokens 4096, strictness 3 | RAGAS metrics (openai eval provider only) |
+| `evals.langfuse_dataset` | servewell-tickets | Langfuse dataset every eval run is an experiment on |
+| `evals.targets` | see §7 | KPI targets in percent |
 | `llm.providers.<p>.models.reasoning/fast` | placeholders for OpenAI | **you fill OpenAI names** |
 | `llm.providers.<p>.structured_output_method` | function_calling | or json_schema / json_mode |
 | `llm.providers.<p>.price_per_million` | 0 | fill for cost reporting |

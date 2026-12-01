@@ -46,6 +46,13 @@ class LLMConfig(BaseModel):
     providers: dict[str, ProviderConfig]
 
 
+class RagasConfig(BaseModel):
+    enabled: bool = True
+    tier: str = "reasoning"
+    max_tokens: int = 4096
+    answer_relevancy_strictness: int = 3
+
+
 class EvalConfig(BaseModel):
     provider: str = "openai"
     fallback_provider: str = "none"
@@ -53,6 +60,10 @@ class EvalConfig(BaseModel):
     max_retries: int = 2
     rate_limit_retries: int = 6
     stop_after_consecutive_failures: int = 3
+    concurrency: int = 3   # tickets in flight (agent runs stay serialized; RAGAS scoring overlaps)
+    ragas: RagasConfig = Field(default_factory=RagasConfig)
+    langfuse_dataset: str = "servewell-tickets"
+    targets: dict[str, float] = Field(default_factory=dict)   # KPI targets in percent (higher is better)
 
 
 class PathsConfig(BaseModel):

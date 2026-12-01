@@ -136,10 +136,22 @@ uv run python evals/run_eval.py --split all --category "Soft Serve" --judge
 ```
 
 Splits: `dev` (~70%), `holdout` (~30%), `all`, `chaos`; `--category` narrows any split, `--limit N` samples (keeps
-the L1/L2 mix), `--resume` reruns only missing/failed tickets of the latest matching report. Every report has a
-per-category breakdown (`by_category`). Reports go to `runtime/eval/reports/<timestamp>_<split>[-<category>]_openai/`;
-each ticket is a Langfuse trace in environment `evaluation`, grouped in one session per eval run, with scores
-`route-correct`, `judge-score`, `chaos-pass`. Tune prompts and thresholds on `dev` only; quote `holdout` numbers.
+the L1/L2 mix), `--resume` reruns only missing/failed tickets of the latest matching report, `--no-ragas` skips the
+RAGAS metrics. Every report has a per-category breakdown (`by_category`) and a KPI-vs-target table (targets:
+`evals.targets` in `config/settings.yaml`). Reports go to `runtime/eval/reports/<timestamp>_<split>[-<category>]_openai/`.
+Tune prompts and thresholds on `dev` only; quote `holdout` numbers.
+
+**Metrics:** agent (routing, escalation recall/precision, task completion, escalation package completeness, chaos),
+retrieval (doc hit@k, recall, MRR) and RAG via **RAGAS** (faithfulness, answer relevancy, context precision, context
+recall, answer correctness), plus the LLM judge. Definitions: docs/TECHNICAL.md §7.
+
+**Langfuse:** each eval run is an **experiment** on the dataset `servewell-tickets` (Datasets → servewell-tickets →
+Experiments, or the link printed at the end of the run / on the Evals page). Every ticket's trace carries the agent
+run, the judge and the RAGAS calls, with per-ticket scores (`route-correct`, `task-completed`, `faithfulness`, …);
+the run carries `kpi-*` scores.
+
+**Cost and time** (measured 2026-12-01): about $0.045 per ticket (RAGAS ≈ $0.036, agent + judge ≈ $0.009), so ≈ $12
+for all 256 tickets; ≈ 15 s per ticket with `evals.concurrency: 3`.
 
 The harness waits out HTTP 429 rate limits (`retry-after`, max 60 s, `evals.rate_limit_retries`), records tickets
 whose LLM calls still fail as **errors** (excluded from quality metrics instead of counted as L2), and stops after

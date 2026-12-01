@@ -315,12 +315,12 @@ def eval_reports() -> list[dict[str, Any]]:
 
 @app.get("/api/evals/reports/{name}")
 def eval_report(name: str) -> dict[str, Any]:
-    from resolveiq.evaluation import TARGETS
-
     d = _reports_dir()
     path = (d / name).resolve()
     if path.parent != d.resolve() or not (path / "metrics.json").exists():   # no path traversal
         raise HTTPException(404, f"report {name} not found")
     results = path / "results.csv"
-    return clean({"name": name, "metrics": json.loads((path / "metrics.json").read_text()), "targets": TARGETS,
+    metrics = json.loads((path / "metrics.json").read_text())
+    targets = metrics.get("targets") or runtime.base_services().settings.evals.targets   # targets of that run
+    return clean({"name": name, "metrics": metrics, "targets": targets,
                   "results": records(pd.read_csv(results)) if results.exists() else []})

@@ -15,7 +15,7 @@ Langfuse docs, against **self-hosted Langfuse v4 (4.83)** in Docker and **Python
 | What did the human decide? | `await-human-approval` in the `resume-ticket` trace + `human-approval` score on both traces |
 | How is a whole chat / approval flow connected? | **Sessions** (one per chat conversation; one per approval thread) |
 | Which stores generate most incidents / cost? | **Users** = store id (`SW-0019`) — no personal data |
-| How good is the agent on the labeled set? | environment `evaluation`, scores `route-correct`, `chaos-pass`, `judge-score` |
+| How good is the agent on the labeled set? | **Datasets** → `servewell-tickets` → **Experiments** (one per eval run, side-by-side comparison); per-ticket scores (`route-correct`, `task-completed`, `faithfulness`, `context-recall`, `judge-score`, …) and run-level `kpi-*` scores |
 
 ## 2. Trace design
 
@@ -97,12 +97,32 @@ Design choices:
 Tracing switches on automatically when the keys are set (`observability.langfuse: auto`). Turn it off with
 `observability.langfuse: off` or `LANGFUSE_TRACING_ENABLED=false` (the test suite does this).
 Environment: `observability.langfuse_environment` (default `development`), overridden by
-`LANGFUSE_TRACING_ENVIRONMENT`; eval runs always use `evaluation`.
+`LANGFUSE_TRACING_ENVIRONMENT`; eval runs use `sdk-experiment` (experiments) or `evaluation` (no dataset).
 
 **Your Langfuse Cloud project** (US) keys are kept in `.env` as `LANGFUSE_CLOUD_*`. To send traces to Cloud instead,
 copy those three values into `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`.
 
-## 5. Useful views to set up in the UI
+## 5. Evaluations: dataset + experiments
+
+`evals/run_eval.py` turns every eval run into a Langfuse **experiment** (SDK `run_experiment`):
+
+- **Dataset** `servewell-tickets` (`evals.langfuse_dataset`): one item per labeled or chaos ticket (256), id
+  `servewell-tickets-<ticket_id>`; input = the ticket, expected output = the labels (route, should_escalate, relevant
+  KB docs, resolution summary, expected action) or the chaos expectation; metadata = category, split, chaos type.
+  Created on the first run, reused afterwards.
+- **Experiment run** `<timestamp> · <split> · openai`: one trace per ticket (environment `sdk-experiment`) holding the
+  `handle-ticket` agent run, `judge-resolution`, and `ragas-metrics` with one `ragas-llm` generation per RAGAS call
+  (model, tokens, cost). Run-level scores `kpi-routing-accuracy`, `kpi-faithfulness`, … carry the target in the comment.
+- **Per-ticket scores** (0/1 or 0..1): `route-correct`, `escalation-correct`, `task-completed`, `doc-hit`,
+  `doc-recall`, `mrr`, `grounded-step-rate`, `escalation-package-completeness`, `chaos-pass`, `judge-score` (1–5),
+  `faithfulness`, `answer-relevancy`, `context-precision`, `context-recall`, `answer-correctness`, `latency-s`.
+
+Compare two runs: Datasets → servewell-tickets → select both experiments → Compare.
+
+Note (Langfuse 4.83 self-hosted): observations are stored in ClickHouse `events_core`; the public
+`/api/public/observations` endpoint returned nothing for these traces, so cost analysis was done in ClickHouse.
+
+## 6. Useful views to set up in the UI
 
 - Traces filtered by `level = WARNING` → tickets where a guardrail fired or an LLM call failed.
 - Traces filtered by metadata `decided_by = safe_default` → tickets where no LLM was available.
@@ -110,7 +130,7 @@ copy those three values into `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANG
 - Sessions → a chat conversation with its approval in sequence.
 - Users → incidents and LLM cost per store.
 
-## 6. What the trace audit found (and fixed)
+## 7. What the trace audit found (and fixed)
 
 | Finding (from fetched traces) | Fix |
 |---|---|

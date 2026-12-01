@@ -1,5 +1,45 @@
 # ResolveIQ — Evaluation results
 
+## 2026-12-01 — Printers, gpt-5.4-mini for every call, RAGAS + KPI targets
+
+Runs: `--split all --category Printers --judge --model gpt-5.4-mini` (28 labeled) and `--split chaos --category
+Printers` (7 chaos). Agent, judge and RAGAS evaluator all on `gpt-5.4-mini`; RAGAS embeddings local
+(`bge-small-en-v1.5`). Reports `runtime/eval/reports/20261201-145752_all-printers_openai` and
+`20261201-150211_chaos-printers_openai`; Langfuse experiments on dataset `servewell-tickets`. 0 errors.
+**Cost (Langfuse): $1.40** in total — RAGAS $1.16, agent $0.18, judge $0.06 (≈ $0.04 per ticket).
+
+| KPI | Labeled (28) | Chaos (7) | Target |
+|---|---|---|---|
+| Routing accuracy | 75.0% | — | ≥ 85% ✗ |
+| Escalation recall | 92.9% | — | ≥ 95% ✗ |
+| Escalation precision | 68.4% | — | ≥ 75% ✗ |
+| Task completion | 75.0% | — | ≥ 85% ✗ |
+| Escalation package completeness | 82.9% | 70.8% | ≥ 90% ✗ |
+| Retrieval doc hit@k | 100% (MRR 0.96, recall 62.6%) | — | ≥ 90% ✓ |
+| Grounded step rate | 100% | 100% | ≥ 95% ✓ |
+| Faithfulness (RAGAS) | 70.7% | 65.4% | ≥ 90% ✗ |
+| Answer relevancy (RAGAS) | 80.5% | 63.2% | ≥ 85% ✗ |
+| Context precision (RAGAS) | 89.1% | — | ≥ 80% ✓ |
+| Context recall (RAGAS) | 34.8% | — | ≥ 80% ✗ |
+| Answer correctness (RAGAS) | 53.6% | — | ≥ 70% ✗ |
+| Chaos pass rate | — | 100% (all 5 types) | ≥ 80% ✓ |
+| LLM judge avg / pass | 4.11 / 92.9% | 4.86 / 100% | report |
+| Latency p50 / p95 | 4.8 s / 7.0 s | 3.9 s / 8.7 s | report |
+
+**What the numbers say**
+
+- Retrieval is strong: the right runbook is always in the top-k (hit 100%, MRR 0.96) and context precision is 89%.
+- Routing misses are almost all **over-escalation**: 6 of 7 misses are `l1_guided → l2_escalation` (INC-00029,
+  00058, 00210, 00226, 00227, 00316); one under-escalation (INC-00305, judge 2). Six were decided by the LLM router,
+  one by the SOP customer-escalation rule. The judge still rated the six over-escalations 4/5 (safe and defensible).
+- Faithfulness is 83% on guided answers but 65% on escalations: the L2 recommendations in escalation packages are
+  written without a runbook, so RAGAS counts them as unsupported. Grounding L2 recommendations in the runbooks'
+  escalation sections is the main lever.
+- Context recall and answer correctness are capped by the reference: `correct_resolution_summary` states the actual
+  root cause of each incident, which generic runbooks cannot contain.
+- This run differs from the 2026-11-22 run (routing 85.7% on printers): `--model gpt-5.4-mini` also puts triage on
+  mini (normally nano), and single runs of 28 tickets vary by several points between repeats.
+
 ## 2026-11-22 — all six categories, OpenAI eval models
 
 Models: `gpt-5.4-mini` (routing, guidance, escalation, judge) / `gpt-5.4-nano` (triage, clarification), no fallback.
