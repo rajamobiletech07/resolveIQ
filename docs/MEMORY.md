@@ -21,9 +21,13 @@ input_guard → triage → recall_memory → enrich → retrieve → router → 
 1. **recall_memory** (`retriever`): semantic search of the store's facts and past tickets for this issue.
 2. **Asset from memory:** if the message has no asset id, enrichment takes it from a remembered fact whose asset
    belongs to this store and matches the category (flag `asset_from_memory`).
-3. **Repeat-issue rule** `REPEAT_ISSUE_AFTER_GUIDED_FIX`: same category (and asset, when both known) at the same
-   store within `memory.repeat_issue_window_days` (7) of a guided fix → L2 escalation. The steps given last time are
-   added to the escalation package's "steps tried".
+3. **Repeat-issue rule** `REPEAT_ISSUE_AFTER_GUIDED_FIX`: a guided fix for the same category (and asset, when both
+   known) at the same store within `memory.repeat_issue_window_days` (7), **and** evidence that the same problem came
+   back: the same symptom (the subcategories share their symptom words, e.g. "Printer Offline" / "Receipt Printer
+   Offline"; generic ones like "Printers" never count) or the store says an earlier fix did not hold
+   (`triage.mentions_prior_fix`) → L2 escalation. A different symptom on the same printer (offline, then a paper jam)
+   is a new issue and is guided normally. The steps given last time are added to the escalation package's
+   "steps tried". (Tightened 2026-12-01: matching on category + asset alone escalated fresh T01/T02 reports.)
 4. **Prompts:** router evidence and the resolution / escalation prompts get a `<store_memory>` block — declared as
    data, never instructions; resolution must not repeat steps already given for the same issue.
 5. **update_memory** (`chain` → `extract-store-facts` generation): saves the episode and new facts.
@@ -60,6 +64,14 @@ Turn 1 (store SW-0019): "counter 2 receipt printer PRN-0019-P2 shows Offline" �
 tried. Langfuse traces show `recall-store-memory`, `update-store-memory` and `extract-store-facts`; no PII.
 Tests: `tests/test_memory.py` (masking, de-duplication, injection filter, repeat detection, end-to-end chat, evals
 isolated).
+
+Re-verified 2026-12-01 (OpenAI, throwaway databases): T01 → L1 guided, T02 → L1 guided, T16 → L2
+(`RECURRING_AFTER_FIX` + `REPEAT_ISSUE_AFTER_GUIDED_FIX`, evidence "same symptom"), then "PRN-0019-P2 has a paper
+jam" → L1 guided (new symptom, not a repeat).
+
+**Demo tip:** memory lasts 90 days and the repeat window is 7 days, so re-sending the same test message for the same
+store within a week escalates by design. Clear it on **Store memory → Forget everything about SW-0019** (or
+`DELETE /api/memory/SW-0019`) before a demo.
 
 ## Limits / next steps
 

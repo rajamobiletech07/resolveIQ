@@ -150,7 +150,7 @@ Hard rules (`rules/sop_rules.py`, from `kb/sop/escalation-procedure.md`), first 
 | UNKNOWN_SYSTEM | l2_escalation | `system_version` not in version matrix / KB — no guessing |
 | SOP_CUSTOMER_ESCALATION | l2_escalation | requester asks for escalation/manager |
 | SOP_STEPS_EXHAUSTED | l2_escalation | ≥ 2 ticket-history entries (L1 already worked it) — in the data 84 of 87 such tickets are L2 |
-| REPEAT_ISSUE_AFTER_GUIDED_FIX | l2_escalation | same issue at the same store within 7 days of a guided fix (long-term memory, chat) |
+| REPEAT_ISSUE_AFTER_GUIDED_FIX | l2_escalation | same asset and symptom (or the store says the fix did not hold) within 7 days of a guided fix (long-term memory, chat) |
 | SOP_REQUESTER_STEPS_EXHAUSTED | l2_escalation | requester already tried ≥ 3 distinct troubleshooting steps (SOP Step 2) |
 | RECURRING_AFTER_FIX | l2_escalation | requester says a prior fix did not hold |
 | HARDWARE_FAILURE | l2_escalation | burning smell, won't power on, physical damage… |

@@ -29,6 +29,8 @@ wording is simplistic.
 | T18 | Online Orders — menu mismatch | Customers on Swiggy see old prices and two items we removed last week are still on the menu at our store SW-0004. | Online Orders · menu-mismatch runbook · menu refresh / integration status automation proposed (draft) |
 | T19 | Kiosks — frozen screen | Self-order kiosk KSK-0003-01 is frozen on the payment screen and does not respond to touch. | Kiosks · kiosk-frozen runbook steps · kiosk app restart automation proposed |
 
+Store memory note: T01, T02 and T16 use long-term memory for stores SW-0019 / SW-0013. Re-sending the same message for the same store within 7 days escalates by design (`REPEAT_ISSUE_AFTER_GUIDED_FIX`); clear the store on **Store memory** first to replay the L1 path.
+
 After each run, open **What the agent did** to see: trace per node, guardrail table, knowledge used (📌 = cited),
 context & SLA, escalation package, ITSM work note, LLM calls (provider, tokens, fallback).
 Then check **ITSM & audit** for the write-backs and notifications, and **Approvals** for the HITL history.

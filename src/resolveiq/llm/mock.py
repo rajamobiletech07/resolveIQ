@@ -26,6 +26,12 @@ CATEGORY_KEYWORDS: dict[str, list[str]] = {
 }
 NON_IT_MARKERS = ["salary", "payroll", "payslip", "pay slip", "my personal card", "personal card", "leave balance",
                   "appraisal", "hr ", "reimbursement", "bonus", "attendance regular", "my pay"]
+# symptom keywords -> subcategory (the real triage LLM names the issue type; the mock approximates it)
+SYMPTOMS = [("paper jam", "Paper Jam"), ("jam", "Paper Jam"), ("offline", "Offline"), ("blank", "Blank Receipt"),
+            ("garbled", "Garbled Text"), ("not detected", "Not Detected"), ("frozen", "Frozen Screen"),
+            ("no internet", "No Connectivity"), ("wifi", "No Connectivity"), ("menu", "Menu Mismatch")]
+# the requester says an earlier fix or answer did not hold
+PRIOR_FIX_PHRASES = ("after what you told me", "didn't work", "did not work", "came back", "same problem again")
 VAGUE_MARKERS = ["not sure which", "something", "nothing is working", "doesn't work", "not working properly",
                  "some device", "the device", "fix immediately", "not sure", "i don't know"]
 ANGRY_MARKERS = ["absolutely", "done with", "ridiculous", "unacceptable", "useless", "worst", "nobody",
@@ -78,8 +84,10 @@ def triage(ctx: dict[str, Any]) -> dict[str, Any]:
             tried += [p.strip() for p in re.split(r",|\band\b", s) if TRIED_VERBS.search(p) or len(p.split()) > 2]
     tried = [t for t in tried if TRIED_VERBS.search(t)][:6]
     codes = [c for c in dict.fromkeys(ERROR_CODE_RE.findall(text)) if not c.startswith(ID_PREFIXES)]
-    prior_fix = bool(re.search(r"INC-\d{5}", desc)) or ("fixed" in low and any(w in low for w in ("again", "still")))
-    sub = t.get("subcategory") or (category if category != "Unknown" else "General")
+    prior_fix = (bool(re.search(r"INC-\d{5}", desc)) or ("fixed" in low and any(w in low for w in ("again", "still")))
+                 or any(p in low for p in PRIOR_FIX_PHRASES))
+    symptom = next((name for kw, name in SYMPTOMS if kw in low), None)
+    sub = t.get("subcategory") or symptom or (category if category != "Unknown" else "General")
     confidence = 0.4 if is_vague else (0.85 if it_score >= 3 else 0.65 if it_score >= 1 else 0.45)
     return {
         "category": category, "subcategory": sub, "summary": _sentences(desc)[0][:200] if desc else subject,

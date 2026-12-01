@@ -13,6 +13,7 @@ Only run sources listed in memory.sources (default: chat) read or write memory; 
 from __future__ import annotations
 
 import hashlib
+import re
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -34,6 +35,26 @@ def _now() -> datetime:
 
 def _fact_key(text: str) -> str:
     return hashlib.sha1(" ".join(text.lower().split()).encode()).hexdigest()[:16]
+
+
+
+# Words that name the device or category, not the symptom ("Receipt Printer Offline" -> {"offline"}).
+_GENERIC_WORDS = {"printer", "receipt", "kitchen", "pos", "terminal", "kiosk", "network", "wifi", "wi", "fi", "soft",
+                  "serve", "machine", "online", "order", "issue", "problem", "device", "the", "a", "an", "and", "of",
+                  "not", "working", "error", "general", "other", "unknown"}
+
+
+def _symptom_words(subcategory: str | None, category: str | None) -> set[str]:
+    words = {w.rstrip("s") for w in re.split(r"[^a-z0-9]+", (subcategory or "").lower()) if w}
+    words -= {w.rstrip("s") for w in re.split(r"[^a-z0-9]+", (category or "").lower()) if w}
+    return {w for w in words if w and w not in _GENERIC_WORDS}
+
+
+def same_symptom_words(a: str | None, b: str | None, category: str | None = None) -> bool:
+    """True when two subcategories describe the same symptom: Jaccard >= 0.5 over their symptom words.
+    Unknown or generic subcategories ("Printers") never count as the same symptom."""
+    wa, wb = _symptom_words(a, category), _symptom_words(b, category)
+    return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= 0.5
 
 
 class StoreMemory:
@@ -63,7 +84,8 @@ class StoreMemory:
 
     # ------------------------------------------------------------------ read
     def recall(self, store_id: str, query: str, *, category: str | None, asset_id: str | None,
-               exclude_thread: str | None) -> dict[str, Any]:
+               exclude_thread: str | None, subcategory: str | None = None,
+               prior_fix: bool = False) -> dict[str, Any]:
         with self._lock:
             episodes = self.store.search(("stores", store_id, EPISODES), query=query or None,
                                          limit=self.cfg.max_episodes + 3)
@@ -72,11 +94,13 @@ class StoreMemory:
                if e.key != exclude_thread][: self.cfg.max_episodes]
         return {"store_id": store_id, "episodes": eps,
                 "facts": [f.value | {"key": f.key, "relevance": round(f.score or 0, 3)} for f in facts],
-                "repeat_issue": self._repeat_issue(eps, category, asset_id)}
+                "repeat_issue": self._repeat_issue(eps, category, asset_id, subcategory, prior_fix)}
 
-    def _repeat_issue(self, episodes: list[dict[str, Any]], category: str | None,
-                      asset_id: str | None) -> dict[str, Any] | None:
-        """Same category (and same asset when both are known) after a guided fix within the window."""
+    def _repeat_issue(self, episodes: list[dict[str, Any]], category: str | None, asset_id: str | None,
+                      subcategory: str | None = None, prior_fix: bool = False) -> dict[str, Any] | None:
+        """A guided fix for the same category (and same asset when both are known) within the window, AND evidence
+        that it is the same problem coming back: the same symptom (subcategory words overlap) or the store says an
+        earlier fix did not hold (triage.mentions_prior_fix). A different symptom on the same printer is a new issue."""
         now = _now()
         for e in episodes:
             if e.get("route") not in ("l1_guided", "l1_self_service") or e.get("category") != category:
@@ -84,9 +108,14 @@ class StoreMemory:
             if asset_id and e.get("asset_id") and e["asset_id"] != asset_id:
                 continue
             age_days = (now - datetime.fromisoformat(e["date"])).total_seconds() / 86400
-            if age_days <= self.cfg.repeat_issue_window_days:
-                return {k: e.get(k) for k in ("ticket_id", "date", "summary", "steps_given", "asset_id")} | {
-                    "age_days": round(age_days, 2)}
+            if age_days > self.cfg.repeat_issue_window_days:
+                continue
+            same_symptom = same_symptom_words(e.get("subcategory"), subcategory, category)
+            if not (same_symptom or prior_fix):
+                continue
+            return {k: e.get(k) for k in ("ticket_id", "date", "summary", "steps_given", "asset_id", "subcategory")} | {
+                "age_days": round(age_days, 2),
+                "evidence": "same symptom" if same_symptom else "store says the earlier fix did not hold"}
         return None
 
     # ------------------------------------------------------------------ write

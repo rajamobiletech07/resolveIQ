@@ -53,14 +53,15 @@ def make_recall_memory(svc: Services) -> Callable[[AgentState], dict[str, Any]]:
         with svc.audit.node(state["run_id"], "recall_memory", ticket["ticket_id"]) as log:
             mem = svc.memory.recall(store_id, f"{ticket.get('subject', '')} {tri.get('summary', '')}",
                                     category=tri.get("category"), asset_id=ticket.get("asset_id"),
-                                    exclude_thread=state["run_id"])
+                                    exclude_thread=state["run_id"], subcategory=tri.get("subcategory"),
+                                    prior_fix=bool(tri.get("mentions_prior_fix")))
             log.update({"episodes": len(mem["episodes"]), "facts": len(mem["facts"]),
                         "repeat_issue": bool(mem["repeat_issue"])})
         rep = mem["repeat_issue"]
         return {"memory": mem | {"enabled": True},
                 "trace": [{"node": "Memory recall",
                            "summary": f"store {store_id}: {len(mem['facts'])} facts, {len(mem['episodes'])} past tickets"
-                                      + (f" · REPEAT of {rep['ticket_id']} ({rep['age_days']} days ago)" if rep else ""),
+                                      + (f" · REPEAT of {rep['ticket_id']} ({rep['age_days']} days ago, {rep['evidence']})" if rep else ""),
                            "data": mem}]}
     return recall_memory
 

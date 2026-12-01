@@ -144,7 +144,8 @@ def evaluate_routing_rules(ticket: Ticket, triage: TriageResult, enr: Enrichment
     if repeat:
         force("l2_escalation", "REPEAT_ISSUE_AFTER_GUIDED_FIX",
               f"Same {triage.category} issue at this store {repeat['age_days']} days after guided fix "
-              f"{repeat['ticket_id']} ({len(repeat.get('steps_given') or [])} steps given) — the L1 fix did not hold.")
+              f"{repeat['ticket_id']} ({len(repeat.get('steps_given') or [])} steps given; "
+              f"{repeat.get('evidence', 'same issue')}) — the L1 fix did not hold.")
     hw = has_any(text, HARDWARE_FAILURE)
     if hw:
         force("l2_escalation", "HARDWARE_FAILURE", f"Physical/hardware failure indicators: {', '.join(hw)}.")
