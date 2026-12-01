@@ -1,0 +1,1196 @@
+<title>ServeWell ResolveIQ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: fixed 1280x720 slide canvas, scaled to fit a dark stage; one deliberate light "service-desk paper" look. */
+:root {
+  --stage: #10171d;
+  --paper: #f5f7f6;
+  --ink: #14212b;
+  --muted: #56636c;
+  --line: #d3dbd8;
+  --panel: #e8eeec;
+  --teal: #0b6b65;
+  --teal-soft: #d5ebe8;
+  --amber: #a85a0c;
+  --amber-soft: #f6e6d2;
+  --red: #a3372b;
+  --red-soft: #f5dcd8;
+  --navy: #1b3142;
+  --f-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "Source Sans 3", -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: var(--stage); color: var(--ink); font-family: var(--f-body); overflow: hidden; }
+.stage { position: fixed; inset: 0; }
+.slide {
+  position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px;
+  transform: translate(-50%, -50%) scale(var(--s, 1)); transform-origin: center center;
+  background: var(--paper); color: var(--ink); overflow: hidden;
+  padding: 44px 60px 64px; display: none; flex-direction: column; gap: 18px;
+  font-size: 19px; line-height: 1.4; box-shadow: 0 10px 40px rgba(0,0,0,.35);
+}
+.slide.active { display: flex; }
+.slide.dark { background: var(--navy); color: #eef3f1; }
+.kicker { font-family: var(--f-mono); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--teal); display: flex; gap: 12px; align-items: center; }
+.kicker .sep { width: 28px; height: 1px; background: currentColor; opacity: .6; }
+.dark .kicker { color: #8fd3cb; }
+h1, h2, h3 { font-family: var(--f-display); margin: 0; text-wrap: balance; font-stretch: 87%; }
+h1 { font-size: 72px; line-height: 1.02; font-weight: 800; letter-spacing: -.01em; }
+h2 { font-size: 38px; line-height: 1.1; font-weight: 750; letter-spacing: -.005em; }
+h3 { font-size: 21px; line-height: 1.2; font-weight: 700; }
+p { margin: 0; }
+.lead { font-size: 22px; color: var(--muted); max-width: 62ch; }
+.dark .lead { color: #b9c8c4; }
+.muted { color: var(--muted); }
+.small { font-size: 15px; }
+.xs { font-size: 13px; }
+.mono { font-family: var(--f-mono); font-size: .82em; }
+.num { font-variant-numeric: tabular-nums; }
+.foot { position: absolute; left: 60px; right: 60px; bottom: 22px; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-family: var(--f-mono); letter-spacing: .03em; }
+.dark .foot { color: #8da09b; }
+.grow { flex: 1; min-height: 0; }
+.row { display: flex; gap: 24px; }
+.col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.g4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+.box { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.box.teal { background: var(--teal-soft); border-color: #a9d4cf; }
+.box.amber { background: var(--amber-soft); border-color: #e7c9a4; }
+.box.red { background: var(--red-soft); border-color: #e3b3ac; }
+.box.ink { background: var(--navy); color: #eef3f1; border-color: var(--navy); }
+.stat { font-family: var(--f-display); font-weight: 800; font-size: 50px; line-height: 1; font-stretch: 80%; font-variant-numeric: tabular-nums; color: var(--ink); }
+.stat.teal { color: var(--teal); }
+.stat.amber { color: var(--amber); }
+.stat.red { color: var(--red); }
+.dark .stat { color: #fff; }
+.statlabel { font-size: 15px; color: var(--muted); line-height: 1.3; }
+.chip { display: inline-block; font-family: var(--f-mono); font-size: 12.5px; padding: 2px 8px; border-radius: 4px; background: var(--panel); color: var(--ink); white-space: nowrap; }
+.chip.teal { background: var(--teal-soft); color: var(--teal); }
+.chip.amber { background: var(--amber-soft); color: var(--amber); }
+.chip.red { background: var(--red-soft); color: var(--red); }
+ul.clean { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+ul.clean li { padding-left: 18px; position: relative; }
+ul.clean li::before { content: ""; position: absolute; left: 2px; top: .6em; width: 7px; height: 7px; background: var(--teal); border-radius: 1px; }
+ul.clean.amber li::before { background: var(--amber); }
+ul.clean.red li::before { background: var(--red); }
+table.t { border-collapse: collapse; width: 100%; font-size: 16px; }
+table.t th { text-align: left; font-family: var(--f-mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 6px 10px; border-bottom: 1.5px solid var(--ink); }
+table.t td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; font-variant-numeric: tabular-nums; }
+table.t tr.hl td { background: var(--teal-soft); }
+table.t td.r, table.t th.r { text-align: right; }
+.ok { color: var(--teal); font-weight: 700; }
+.miss { color: var(--red); font-weight: 700; }
+figure { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+figcaption { font-size: 13px; color: var(--muted); }
+svg.dg { width: 100%; height: auto; display: block; }
+svg.dg text { font-family: var(--f-body); }
+.shot { border: 1px solid var(--line); border-radius: 6px; width: 100%; display: block; }
+.timeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+.timeline > div { border-top: 4px solid var(--teal); padding: 12px 16px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.timeline > div:nth-child(2) { border-color: #3b8f88; }
+.timeline > div:nth-child(3) { border-color: #6aaea7; }
+.timeline > div:nth-child(4) { border-color: var(--amber); }
+.tag { font-family: var(--f-mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.legend { display: flex; gap: 18px; font-size: 13px; color: var(--muted); align-items: center; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.ticket { font-family: var(--f-mono); font-size: 13px; background: #fff; border: 1px dashed #9fb0ab; border-radius: 4px; padding: 10px 12px; line-height: 1.45; color: var(--ink); }
+.agenda { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 36px; }
+.agenda .it { display: grid; grid-template-columns: 56px 1fr; gap: 14px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.agenda .n { font-family: var(--f-display); font-weight: 800; font-size: 30px; color: var(--teal); font-stretch: 80%; }
+.agenda .min { font-family: var(--f-mono); font-size: 13px; color: var(--muted); text-align: right; }
+.ask { display: grid; grid-template-columns: 64px 1fr; gap: 18px; align-items: center; padding: 16px 0; border-bottom: 1px solid rgba(255,255,255,.15); }
+.ask .n { font-family: var(--f-display); font-size: 44px; font-weight: 800; color: #8fd3cb; font-stretch: 80%; }
+
+/* Controls */
+.ctrl { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 6px; align-items: center; z-index: 20; transition: opacity .3s; font-family: var(--f-mono); }
+.ctrl.hide { opacity: 0; pointer-events: none; }
+.ctrl button { background: rgba(255,255,255,.1); color: #dfe8e5; border: 1px solid rgba(255,255,255,.18); border-radius: 4px; font: inherit; font-size: 13px; padding: 6px 10px; cursor: pointer; }
+.ctrl button:hover { background: rgba(255,255,255,.2); }
+.ctrl button:focus-visible, .outline button:focus-visible { outline: 2px solid #8fd3cb; outline-offset: 2px; }
+.ctrl .count { color: #9fb2ad; font-size: 13px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.progress { position: fixed; left: 0; bottom: 0; height: 3px; background: #3fa79d; z-index: 21; transition: width .25s; }
+.outline { position: fixed; inset: 0; background: rgba(10,15,20,.92); z-index: 30; overflow: auto; padding-block: 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.outline .inner { max-width: 980px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 18px; }
+.outline h3 { color: #fff; grid-column: 1 / -1; margin-bottom: 10px; font-size: 20px; }
+.outline button { text-align: left; background: none; border: 0; border-bottom: 1px solid rgba(255,255,255,.1); color: #cfdcd8; font: 15px var(--f-body); padding: 8px 4px; cursor: pointer; display: flex; gap: 10px; }
+.outline button span { font-family: var(--f-mono); color: #7fa39c; min-width: 28px; }
+.outline button.cur { color: #fff; }
+.outline button:hover { color: #fff; background: rgba(255,255,255,.05); }
+body.shotmode .slide { left: 0; top: 0; transform: none; box-shadow: none; }
+body.shotmode .ctrl, body.shotmode .progress { display: none; }
+@media (prefers-reduced-motion: reduce) { .progress, .ctrl { transition: none; } }
+</style>
+
+<div class="stage" id="stage">
+
+<!-- ============ 1 TITLE ============ -->
+<section class="slide dark" data-title="ServeWell ResolveIQ" data-sec="">
+  <div class="kicker">phData Intelligence Platform <span class="sep"></span> Phase-1 pilot proposal</div>
+  <div class="grow" style="display:flex;flex-direction:column;justify-content:center;gap:26px">
+    <h1>ServeWell ResolveIQ</h1>
+    <p class="lead" style="font-size:26px;max-width:40ch">An agentic L1 IT-support copilot that answers store incidents in seconds, with every step grounded, approved where it matters, and audited.</p>
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+      <span class="chip" style="background:rgba(255,255,255,.1);color:#cfe3de">Triage</span>
+      <span class="chip" style="background:rgba(255,255,255,.1);color:#cfe3de">Enrich</span>
+      <span class="chip" style="background:rgba(255,255,255,.1);color:#cfe3de">Ground in runbooks</span>
+      <span class="chip" style="background:rgba(255,255,255,.1);color:#cfe3de">Guide or escalate</span>
+      <span class="chip" style="background:rgba(255,255,255,.1);color:#cfe3de">Human approval</span>
+      <span class="chip" style="background:rgba(255,255,255,.1);color:#cfe3de">Audit</span>
+    </div>
+  </div>
+  <div class="row" style="justify-content:space-between;align-items:flex-end">
+    <p style="font-size:17px;color:#b9c8c4">Raja Duraisamy · Applied AI Solutions Architect project challenge</p>
+    <p class="mono" style="color:#8da09b">Client: ServeWell Hospitality · 2,500+ locations</p>
+  </div>
+</section>
+
+<!-- ============ 2 AGENDA ============ -->
+<section class="slide" data-title="What we will cover" data-sec="Agenda">
+  <div class="kicker">Agenda</div>
+  <h2>What we will cover</h2>
+  <div class="agenda grow">
+    <div class="it"><span class="n">1</span><div><h3>The business problem</h3><p class="small muted">Why L1 support is the bottleneck, and what the ticket data says</p></div></div>
+    <div class="it"><span class="n">4</span><div><h3>Live demo</h3><p class="small muted">Real tickets end to end, including tickets the agent has never seen</p></div></div>
+    <div class="it"><span class="n">2</span><div><h3>Pilot scope and success criteria</h3><p class="small muted">Printer incidents first: scope, deliverables, KPIs</p></div></div>
+    <div class="it"><span class="n">5</span><div><h3>KPIs, evaluation and improvement plan</h3><p class="small muted">Agent and RAG metrics, printer results, the next fixes</p></div></div>
+    <div class="it"><span class="n">3</span><div><h3>Solution, architecture, guardrails</h3><p class="small muted">Agentic orchestration, gateways, retrieval, tools, observability, trade-offs</p></div></div>
+    <div class="it"><span class="n">6</span><div><h3>Scale-up and commercial value</h3><p class="small muted">Roll-out path, value model, the phase-1 offer</p></div></div>
+  </div>
+  <div class="foot"><span>ServeWell ResolveIQ</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 3 PROBLEM ============ -->
+<section class="slide" data-title="L1 support is the bottleneck for store uptime" data-sec="1 · Business problem">
+  <div class="kicker">1 · Business problem</div>
+  <h2>L1 support is the bottleneck for store uptime</h2>
+  <div class="g4">
+    <div class="col"><div class="stat">2,500+</div><p class="statlabel">locations across brands, franchise and corporate</p></div>
+    <div class="col"><div class="stat red">30–45 min</div><p class="statlabel">to the first meaningful response at peak hours</p></div>
+    <div class="col"><div class="stat teal">60–70%</div><p class="statlabel">of tickets are known issues that already have a runbook</p></div>
+    <div class="col"><div class="stat">4 systems</div><p class="statlabel">Confluence · SharePoint · ITSM · CMDB, stitched together by hand</p></div>
+  </div>
+  <span class="tag" style="margin-top:14px">Three pains leadership named, and the KPI each one moves</span>
+  <div class="g3" style="align-content:start">
+    <div class="box" style="padding:20px 22px"><h3>Store downtime</h3><p>A dead receipt printer at lunch slows every order. Lost revenue and lower customer satisfaction.</p><p class="small" style="color:var(--teal)">KPI: time to first response, time to resolve</p></div>
+    <div class="box" style="padding:20px 22px"><h3>L1 cost and burnout</h3><p>Agents walk stores through the same runbooks by hand, shift after shift. Attrition is high.</p><p class="small" style="color:var(--teal)">KPI: handling time, tickets guided without an agent</p></div>
+    <div class="box" style="padding:20px 22px"><h3>L2 overload</h3><p>Tickets bounce between L1 and L2 with missing logs and steps. Basic issues reach engineers.</p><p class="small" style="color:var(--teal)">KPI: basic tickets at L2, complete handoffs</p></div>
+  </div>
+  <div class="box ink" style="flex-direction:row;gap:18px;align-items:center;padding:18px 22px"><span class="tag" style="color:#8fd3cb;white-space:nowrap">Root cause</span><p>The knowledge exists. Runbooks, asset data and ticket history live in different systems, and a person has to join them under time pressure.</p></div>
+  <div class="foot"><span>Source: ServeWell challenge brief</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 4 DATA ============ -->
+<section class="slide" data-title="The hard call is guide or escalate" data-sec="1 · Business problem">
+  <div class="kicker">1 · Business problem <span class="sep"></span> what the ticket data says</div>
+  <h2>The hard call is “guide or escalate”, not the fix itself</h2>
+  <div class="row grow" style="gap:36px">
+    <div class="col" style="flex:1.15;gap:20px">
+      <div class="row" style="gap:20px;align-items:baseline"><div class="stat red" style="min-width:150px">65%</div><p>of the 220 labeled tickets should go to L2 (143 of 220). An agent that tries to fix everything would be unsafe.</p></div>
+      <div class="row" style="gap:20px;align-items:baseline"><div class="stat amber" style="min-width:150px">106</div><p>of 220 tickets carry the wrong escalation flag in the ITSM. The agent has to decide from evidence, not from the field.</p></div>
+      <div class="row" style="gap:20px;align-items:baseline"><div class="stat" style="min-width:150px">36</div><p>“chaos” tickets: vague, miscategorised, false asset, unknown system, misdirected, emotional, contradictory, red herring.</p></div>
+      <div class="row" style="gap:20px;align-items:baseline"><div class="stat teal" style="min-width:150px">9 / 21</div><p>firmware and software versions in the version matrix have a documented known bug. That is a lookup, not a guess.</p></div>
+    </div>
+    <div class="box ink" style="flex:.85;gap:14px;padding:22px 24px">
+      <span class="tag" style="color:#8fd3cb">Design implications</span>
+      <ul class="clean" style="gap:12px">
+        <li><b>Policy lives in code:</b> SOP rules, SLA, priority overrides, known bugs.</li>
+        <li><b>Language lives in the LLM:</b> read the ticket, choose among cited options, write the reply.</li>
+        <li><b>Five outcomes, not two:</b> guide, self-service, escalate, clarify, redirect.</li>
+        <li><b>When unsure, escalate</b> with a complete package. Never invent steps.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Source: phdata-ml-pc-india dataset · 256 tickets, 220 labeled</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 5 JOURNEY ============ -->
+<section class="slide" data-title="What changes for a store manager" data-sec="1 · Business problem">
+  <div class="kicker">1 · How ResolveIQ solves it</div>
+  <h2>What changes for a store manager</h2>
+  <div class="g2 grow" style="align-content:start">
+    <div class="col">
+      <span class="tag">Today</span>
+      <div class="box red"><p>Calls or raises a ticket and waits 30–45 minutes</p></div>
+      <div class="box red"><p>Explains the problem again to an L1 agent</p></div>
+      <div class="box red"><p>Agent searches Confluence, the ITSM and the CMDB by hand</p></div>
+      <div class="box red"><p>Generic steps. Quality depends on who is on shift</p></div>
+      <div class="box red"><p>Hardware fault? The ticket reaches L2 without logs or steps tried</p></div>
+    </div>
+    <div class="col">
+      <span class="tag" style="color:var(--teal)">With ResolveIQ</span>
+      <div class="box teal"><p>Describes the problem in chat or the ITSM portal</p></div>
+      <div class="box teal"><p>The agent already knows the store, printer model, firmware, known bugs and SLA</p></div>
+      <div class="box teal"><p>Numbered steps in seconds, each citing a runbook section <span class="chip teal">printer-offline#immediate-steps</span></p></div>
+      <div class="box teal"><p>A remote test print, approved by L1 with one click</p></div>
+      <div class="box teal"><p>An L2 case gets a complete SOP package, and the store is told the SLA</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Everything is written back to the ITSM and audited</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 6 PILOT ============ -->
+<section class="slide" data-title="Phase-1 pilot: printer incidents" data-sec="2 · Pilot scope">
+  <div class="kicker">2 · Pilot scope</div>
+  <h2>Phase-1 pilot: receipt and kitchen printer incidents</h2>
+  <div class="row grow" style="gap:28px;align-items:flex-start">
+    <div class="col" style="flex:1">
+      <span class="tag">Why printers first</span>
+      <div class="g2" style="gap:18px">
+        <div class="col" style="gap:4px"><div class="stat teal">34</div><p class="statlabel">labeled printer tickets, including POS-printer integration</p></div>
+        <div class="col" style="gap:4px"><div class="stat teal">17 / 17</div><p class="statlabel">L1-guided vs L2. The pilot has to prove both guiding and escalating</p></div>
+        <div class="col" style="gap:4px"><div class="stat">4 + 2</div><p class="statlabel">printer runbooks, plus Epson and Star specifications</p></div>
+        <div class="col" style="gap:4px"><div class="stat">2</div><p class="statlabel">low-risk remote actions: test print, spooler restart</p></div>
+      </div>
+      <p class="small muted">Named in the brief, frequent, revenue-visible at the counter, and the remote actions cannot damage anything.</p>
+    </div>
+    <div class="box teal" style="flex:.8">
+      <span class="tag" style="color:var(--teal)">In scope</span>
+      <ul class="clean small">
+        <li>Chat and ITSM ticket intake</li>
+        <li>Triage, enrichment, runbook retrieval</li>
+        <li>Grounded step-by-step guidance</li>
+        <li>SOP-complete L2 escalation package</li>
+        <li>Human-approved remote actions</li>
+        <li>ITSM write-back and store reply</li>
+        <li>Audit, traces, evaluation</li>
+      </ul>
+    </div>
+    <div class="box" style="flex:.8">
+      <span class="tag">Not in phase 1</span>
+      <ul class="clean red small">
+        <li>Hardware replacement</li>
+        <li>Firmware or config changes</li>
+        <li>Real automation execution (simulated in the POC)</li>
+        <li>Voice or phone intake</li>
+        <li>Other five categories: shown only as proof that it scales</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>34 = 28 Printers + 6 POS “Printer Integration” labeled tickets</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 7 DELIVERABLES ============ -->
+<section class="slide" data-title="What phase 1 delivers" data-sec="2 · Pilot scope">
+  <div class="kicker">2 · Pilot deliverables</div>
+  <h2>What ServeWell gets at the end of phase 1</h2>
+  <div class="g3" style="align-content:start">
+    <div class="box"><span class="tag">Product</span><h3>Printer agent in production pilot</h3><p class="small">Running on the Intelligence Platform for about 250 stores, connected to the ITSM, Snowflake views and the knowledge sources.</p></div>
+    <div class="box"><span class="tag">Product</span><h3>Two working surfaces</h3><p class="small">Store chat for managers. An L1 console for approvals, ticket review and the reasoning behind every answer.</p></div>
+    <div class="box"><span class="tag">Control</span><h3>Guardrails and approval flow</h3><p class="small">Input and output checks, an autonomy policy, human approval for actions, a PII-masked audit log.</p></div>
+    <div class="box"><span class="tag">Evidence</span><h3>Evaluation harness and KPI report</h3><p class="small">Labeled and chaos test sets, LLM judge, shadow-mode comparison, and the go / no-go KPI report.</p></div>
+    <div class="box"><span class="tag">Operations</span><h3>Traces and dashboards</h3><p class="small">One replayable trace per ticket, with latency, cost and guardrail trigger rates.</p></div>
+    <div class="box"><span class="tag">Accelerator</span><h3>Reusable code and runbook</h3><p class="small">Documented code, setup guide and a playbook for adding the next category as configuration.</p></div>
+  </div>
+  <div class="col" style="gap:8px">
+    <span class="tag">Covers each thing ServeWell asked for</span>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <span class="chip teal">Triage and enrich incidents</span><span class="chip teal">Improve routing and reporting</span><span class="chip teal">Guide or resolve common L1 issues</span><span class="chip teal">Next-best actions, pre-approved automations</span><span class="chip teal">Summarize and communicate</span><span class="chip teal">Safe, visible, auditable</span>
+    </div>
+  </div>
+  <div class="foot"><span>Today's POC already contains each of these, running locally on synthetic data</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 8 KPIs ============ -->
+<section class="slide" data-title="Success criteria" data-sec="2 · Pilot scope">
+  <div class="kicker">2 · Success criteria</div>
+  <h2>Success criteria the pilot is measured against</h2>
+  <table class="t" style="font-size:14.5px">
+    <thead><tr><th>For</th><th>KPI</th><th>Baseline</th><th>Pilot target</th><th>Measured by</th></tr></thead>
+    <tbody>
+      <tr><td class="muted">Business</td><td>Time to first meaningful response</td><td>30–45 min at peak</td><td><b>&lt; 2 min</b></td><td class="muted">ITSM timestamps</td></tr>
+      <tr><td class="muted">Business</td><td>L1-solvable printer tickets resolved by guided steps</td><td>≈ 0% automated</td><td><b>40–60%</b></td><td class="muted">ITSM resolution codes</td></tr>
+      <tr><td class="muted">Business</td><td>Basic tickets reaching L2</td><td>not measured</td><td><b>−30 to −50%</b></td><td class="muted">L2 queue analysis</td></tr>
+      <tr><td class="muted">Agent</td><td>Routing accuracy · task completion</td><td>–</td><td><b>≥ 85% · ≥ 85%</b></td><td class="muted">eval harness</td></tr>
+      <tr><td class="muted">Agent</td><td>Escalation recall · precision</td><td>–</td><td><b>≥ 95% · ≥ 75%</b></td><td class="muted">eval harness</td></tr>
+      <tr><td class="muted">Agent</td><td>Escalation package completeness (SOP fields)</td><td>not measured</td><td><b>≥ 90%</b></td><td class="muted">SOP field check</td></tr>
+      <tr><td class="muted">Agent</td><td>Chaos tickets handled correctly</td><td>–</td><td><b>≥ 80%</b></td><td class="muted">chaos rubric + judge</td></tr>
+      <tr><td class="muted">Retrieval</td><td>Right runbook in the top 6 · context precision · context recall</td><td>–</td><td><b>≥ 90% · ≥ 80% · ≥ 80%</b></td><td class="muted">eval harness + RAGAS</td></tr>
+      <tr><td class="muted">Answer</td><td>Guidance steps backed by a citation</td><td>–</td><td><b>≥ 95%</b></td><td class="muted">grounding guardrail</td></tr>
+      <tr><td class="muted">Answer</td><td>Faithfulness · answer relevancy · answer correctness</td><td>–</td><td><b>≥ 90% · ≥ 85% · ≥ 70%</b></td><td class="muted">RAGAS</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">Escalation recall is set highest on purpose: missing an escalation is worse than escalating one ticket too many. Baselines marked “not measured” are measured at the start of the pilot. Definitions: appendix A5.</p>
+  <div class="foot"><span>Business KPIs come from the ITSM; agent and RAG KPIs from the eval harness, RAGAS and shadow mode</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 9 ARCHITECTURE ============ -->
+<section class="slide" data-title="Architecture on the phData Intelligence Platform" data-sec="3 · Solution">
+  <div class="kicker">3 · Solution <span class="sep"></span> architecture</div>
+  <h2>Architecture on the phData Intelligence Platform</h2>
+  <figure class="grow">
+    <svg class="dg" viewBox="0 0 1160 470" role="img" aria-label="Channels call a REST API that runs the ResolveIQ LangGraph agent; the agent uses five platform building blocks, each with a local POC implementation and a production counterpart, under a governance and observability layer.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#14212b"/></marker>
+      </defs>
+      <!-- channels -->
+      <text x="0" y="18" font-size="12" fill="#56636c" font-weight="700" letter-spacing="1">CHANNELS</text>
+      <rect x="0" y="34" width="170" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="16" y="58" font-size="15" font-weight="700" fill="#14212b">Store chat</text><text x="16" y="77" font-size="12" fill="#56636c">store managers</text>
+      <rect x="0" y="104" width="170" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="16" y="128" font-size="15" font-weight="700" fill="#14212b">L1 console</text><text x="16" y="147" font-size="12" fill="#56636c">approve · review · audit</text>
+      <rect x="0" y="174" width="170" height="54" rx="5" fill="#fff" stroke="#d3dbd8" stroke-dasharray="4 3"/><text x="16" y="198" font-size="15" font-weight="700" fill="#14212b">ITSM webhook</text><text x="16" y="217" font-size="12" fill="#56636c">production only</text>
+      <!-- api -->
+      <line x1="170" y1="131" x2="214" y2="131" stroke="#14212b" stroke-width="1.5" marker-end="url(#ar)"/>
+      <text x="174" y="122" font-size="11" fill="#56636c">ticket</text>
+      <rect x="218" y="60" width="110" height="142" rx="5" fill="#e8eeec" stroke="#d3dbd8"/>
+      <text x="273" y="124" font-size="15" font-weight="700" fill="#14212b" text-anchor="middle">REST API</text><text x="273" y="144" font-size="12" fill="#56636c" text-anchor="middle">FastAPI</text>
+      <line x1="328" y1="131" x2="370" y2="131" stroke="#14212b" stroke-width="1.5" marker-end="url(#ar)"/>
+      <text x="334" y="122" font-size="11" fill="#56636c">run</text>
+      <!-- agent -->
+      <rect x="374" y="10" width="360" height="330" rx="6" fill="#1b3142"/>
+      <text x="394" y="38" font-size="15" font-weight="700" fill="#fff">ResolveIQ agent · LangGraph</text>
+      <text x="394" y="56" font-size="11.5" fill="#9fb8b2">checkpointed: can pause for a human and resume</text>
+      <g font-size="13">
+        <rect x="392" y="70" width="324" height="44" rx="4" fill="#26425a"/><text x="406" y="97" fill="#fff"><tspan font-weight="700">Intake</tspan><tspan fill="#b9c8c4" dx="8">input guard · triage</tspan></text>
+        <rect x="392" y="120" width="324" height="44" rx="4" fill="#26425a"/><text x="406" y="147" fill="#fff"><tspan font-weight="700">Context</tspan><tspan fill="#b9c8c4" dx="8">memory · enrichment · retrieval</tspan></text>
+        <rect x="392" y="170" width="324" height="44" rx="4" fill="#26425a"/><text x="406" y="197" fill="#fff"><tspan font-weight="700">Decide</tspan><tspan fill="#b9c8c4" dx="8">SOP rules first, then LLM router</tspan></text>
+        <rect x="392" y="220" width="324" height="44" rx="4" fill="#26425a"/><text x="406" y="247" fill="#fff"><tspan font-weight="700">Respond</tspan><tspan fill="#b9c8c4" dx="8">guide · escalate · clarify · redirect</tspan></text>
+        <rect x="392" y="270" width="324" height="52" rx="4" fill="#a85a0c"/><text x="406" y="294" fill="#fff"><tspan font-weight="700">Control and act</tspan></text><text x="406" y="312" fill="#fbe9d6" font-size="12">output guard · human gate · ITSM write-back</text>
+      </g>
+      <!-- platform blocks -->
+      <text x="830" y="18" font-size="12" fill="#56636c" font-weight="700" letter-spacing="1">PLATFORM BLOCKS  (POC → PRODUCTION)</text>
+      <g font-size="12">
+        <rect x="830" y="30" width="330" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="846" y="53" font-size="14.5" font-weight="700" fill="#14212b">Structured IT data</text><text x="846" y="72" fill="#56636c">DuckDB (read-only) → Snowflake views</text>
+        <rect x="830" y="92" width="330" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="846" y="115" font-size="14.5" font-weight="700" fill="#14212b">Retrieval (RAG)</text><text x="846" y="134" fill="#56636c">Qdrant hybrid → platform vector service</text>
+        <rect x="830" y="154" width="330" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="846" y="177" font-size="14.5" font-weight="700" fill="#14212b">ITSM and automation tools</text><text x="846" y="196" fill="#56636c">SQLite mock → ServiceNow / JSM</text>
+        <rect x="830" y="216" width="330" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="846" y="239" font-size="14.5" font-weight="700" fill="#14212b">LLM gateway</text><text x="846" y="258" fill="#56636c">OpenAI → Groq fallback → safe default</text>
+        <rect x="830" y="278" width="330" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="846" y="301" font-size="14.5" font-weight="700" fill="#14212b">Store memory</text><text x="846" y="320" fill="#56636c">SQLite + vectors → platform store</text>
+      </g>
+      <g stroke="#14212b" stroke-width="1.3" fill="none">
+        <line x1="734" y1="57" x2="826" y2="57" marker-end="url(#ar)"/>
+        <line x1="734" y1="119" x2="826" y2="119" marker-end="url(#ar)"/>
+        <line x1="734" y1="181" x2="826" y2="181" marker-end="url(#ar)"/>
+        <line x1="734" y1="243" x2="826" y2="243" marker-end="url(#ar)"/>
+        <line x1="734" y1="305" x2="826" y2="305" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      </g>
+      <g font-size="10.5" fill="#56636c" text-anchor="middle">
+        <text x="780" y="51">SQL tools, read</text>
+        <text x="780" y="113">hybrid search</text>
+        <text x="780" y="175">update · notify</text>
+        <text x="780" y="237">typed LLM calls</text>
+        <text x="780" y="299">recall · write</text>
+      </g>
+      <!-- governance -->
+      <rect x="0" y="372" width="1160" height="92" rx="6" fill="#d5ebe8" stroke="#a9d4cf"/>
+      <text x="20" y="400" font-size="15" font-weight="700" fill="#0b6b65">Governance and observability, across every step</text>
+      <g font-size="13" fill="#14212b">
+        <text x="20" y="428">Input guardrails: schema · injection scan · PII masking</text>
+        <text x="20" y="450">Output guardrails: grounding · forbidden actions · confidence gate</text>
+        <text x="520" y="428">Human approval: remote actions · P1 paging · low confidence</text>
+        <text x="520" y="450">PII-masked audit log · Langfuse traces, sessions and eval scores</text>
+      </g>
+    </svg>
+    <figcaption>Every simulated block has a one-to-one production counterpart. Moving to the client's platform swaps adapters, not agents.</figcaption>
+  </figure>
+  <div class="foot"><span>Detail: ResolveIQ/docs/ARCHITECTURE.md</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 9b PRODUCTION ARCHITECTURE ============ -->
+<section class="slide" data-title="Production-grade agentic architecture" data-sec="3 · Solution">
+  <div class="kicker">3 · Solution <span class="sep"></span> production architecture</div>
+  <h2>Production-grade agentic architecture</h2>
+  <figure class="grow">
+    <svg class="dg" viewBox="0 0 1160 512" role="img" aria-label="Production architecture: channels pass an edge layer and single sign-on, an agent gateway routes to the ResolveIQ coordinator and its specialist agents; agents reach tools only through an MCP gateway and models only through an LLM gateway; guardrails, human approval, observability, cost tracking, evaluation and a state store surround them.">
+  <defs><marker id="pa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#14212b"/></marker></defs>
+  <g text-anchor="middle">
+    <!-- channels / edge / agent gateway -->
+    <rect x="400" y="0" width="360" height="44" rx="5" fill="#fff" stroke="#d3dbd8"/>
+    <text x="580" y="19" font-size="13.5" font-weight="700" fill="#14212b">Channels</text><text x="580" y="36" font-size="11" fill="#56636c">store chat · L1 console · ITSM webhook · Teams</text>
+    <rect x="400" y="62" width="360" height="44" rx="5" fill="#1b3142"/>
+    <text x="580" y="81" font-size="13.5" font-weight="700" fill="#fff">Edge layer</text><text x="580" y="98" font-size="11" fill="#b9c8c4">WAF · DDoS protection · rate limits · API gateway</text>
+    <rect x="350" y="124" width="460" height="44" rx="5" fill="#a85a0c"/>
+    <text x="580" y="143" font-size="13.5" font-weight="700" fill="#fff">Agent gateway</text><text x="580" y="160" font-size="11" fill="#fbe9d6">agent registry · routing by category · per-agent auth and quotas · A2A</text>
+    <!-- agents region -->
+    <rect x="262" y="186" width="636" height="140" rx="8" fill="#eef5f3" stroke="#0b6b65" stroke-dasharray="5 4"/>
+    <text x="278" y="203" font-size="10" font-weight="700" fill="#0b6b65" text-anchor="start" letter-spacing="1">LANGGRAPH AGENTS</text>
+    <rect x="470" y="196" width="220" height="44" rx="5" fill="#08524d"/>
+    <text x="580" y="215" font-size="13.5" font-weight="700" fill="#fff">Coordinator agent</text><text x="580" y="232" font-size="11" fill="#d5ebe8">supervisor graph · plan · pause for humans</text>
+    <g font-size="12.5" font-weight="700" fill="#fff">
+      <rect x="274" y="262" width="112" height="52" rx="5" fill="#0b6b65"/><text x="330" y="284">Triage</text>
+      <rect x="398" y="262" width="112" height="52" rx="5" fill="#0b6b65"/><text x="454" y="284">Knowledge</text>
+      <rect x="522" y="262" width="112" height="52" rx="5" fill="#0b6b65"/><text x="578" y="284">Resolution</text>
+      <rect x="646" y="262" width="112" height="52" rx="5" fill="#0b6b65"/><text x="702" y="284">Escalation</text>
+      <rect x="770" y="262" width="112" height="52" rx="5" fill="#0b6b65"/><text x="826" y="284">Comms</text>
+    </g>
+    <g font-size="10.5" fill="#d5ebe8">
+      <text x="330" y="301">classify · extract</text><text x="454" y="301">hybrid RAG</text><text x="578" y="301">cited steps</text><text x="702" y="301">SOP package</text><text x="826" y="301">reply · ITSM note</text>
+    </g>
+    <!-- MCP gateway + servers -->
+    <rect x="262" y="350" width="636" height="40" rx="5" fill="#a85a0c"/>
+    <text x="580" y="368" font-size="13.5" font-weight="700" fill="#fff">MCP gateway</text><text x="580" y="383" font-size="11" fill="#fbe9d6">tool allow-list per agent · scoped credentials · approval hooks · every call audited</text>
+    <g font-size="12.5" font-weight="700" fill="#14212b">
+      <rect x="262" y="412" width="147" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="335" y="432">CMDB + data MCP</text>
+      <rect x="425" y="412" width="147" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="498" y="432">Knowledge MCP</text>
+      <rect x="588" y="412" width="147" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="661" y="432">ITSM MCP</text>
+      <rect x="751" y="412" width="147" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="824" y="432">Automation MCP</text>
+    </g>
+    <g font-size="10.5" fill="#56636c">
+      <text x="335" y="448">Snowflake views: asset,</text><text x="335" y="460">store, SLA, known bugs</text>
+      <text x="498" y="448">vector + BM25 search</text><text x="498" y="460">over runbooks, FAQs, SOPs</text>
+      <text x="661" y="448">ServiceNow / JSM:</text><text x="661" y="460">update · comment · notify</text>
+      <text x="824" y="448">test print · spooler</text><text x="824" y="460">restart (approved only)</text>
+    </g>
+    <!-- right column -->
+    <rect x="930" y="62" width="230" height="44" rx="5" fill="#1b3142"/>
+    <text x="1045" y="81" font-size="13.5" font-weight="700" fill="#fff">Identity</text><text x="1045" y="98" font-size="11" fill="#b9c8c4">ServeWell SSO (OIDC)</text>
+    <rect x="930" y="186" width="230" height="70" rx="5" fill="#a85a0c"/>
+    <text x="1045" y="205" font-size="13.5" font-weight="700" fill="#fff">LLM gateway</text>
+    <text x="1045" y="222" font-size="11" fill="#fbe9d6">model routing by tier · fallback</text><text x="1045" y="236" font-size="11" fill="#fbe9d6">budgets · caching · PII redaction</text><text x="1045" y="250" font-size="11" fill="#fbe9d6">typed outputs · safe default</text>
+    <rect x="930" y="270" width="111" height="50" rx="5" fill="#fff" stroke="#e7c9a4"/><text x="985" y="290" font-size="12" font-weight="700" fill="#14212b">Third-party</text><text x="985" y="306" font-size="10.5" fill="#56636c">OpenAI enterprise</text>
+    <rect x="1049" y="270" width="111" height="50" rx="5" fill="#fff" stroke="#e7c9a4"/><text x="1104" y="290" font-size="12" font-weight="700" fill="#14212b">Self-hosted</text><text x="1104" y="306" font-size="10.5" fill="#56636c">private fallback</text>
+    <rect x="930" y="340" width="230" height="56" rx="5" fill="#d5ebe8" stroke="#a9d4cf"/>
+    <text x="1045" y="360" font-size="13.5" font-weight="700" fill="#0b6b65">Evaluation suite</text><text x="1045" y="377" font-size="11" fill="#14212b">RAGAS + agent KPIs + judge</text><text x="1045" y="390" font-size="11" fill="#14212b">offline experiments · online scores</text>
+    <rect x="930" y="412" width="230" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/>
+    <text x="1045" y="432" font-size="13.5" font-weight="700" fill="#14212b">State store</text><text x="1045" y="448" font-size="11" fill="#56636c">checkpoints · conversation history</text><text x="1045" y="460" font-size="11" fill="#56636c">store memory · shared agent state</text>
+    <!-- left column -->
+    <rect x="0" y="124" width="230" height="44" rx="5" fill="#1b3142"/>
+    <text x="115" y="143" font-size="13.5" font-weight="700" fill="#fff">Authorisation</text><text x="115" y="160" font-size="11" fill="#b9c8c4">roles: store staff · L1 · L2 · admin</text>
+    <rect x="0" y="186" width="230" height="56" rx="5" fill="#fff" stroke="#d3dbd8"/>
+    <text x="115" y="205" font-size="13.5" font-weight="700" fill="#14212b">Guardrails</text><text x="115" y="221" font-size="11" fill="#56636c">in: schema · injection · PII masking</text><text x="115" y="235" font-size="11" fill="#56636c">out: grounding · policy · confidence</text>
+    <rect x="0" y="256" width="230" height="44" rx="5" fill="#f6e6d2" stroke="#e7c9a4"/>
+    <text x="115" y="275" font-size="13.5" font-weight="700" fill="#a85a0c">Human approval</text><text x="115" y="292" font-size="11" fill="#14212b">L1 console queue · P1 confirmation</text>
+    <rect x="0" y="316" width="230" height="80" rx="5" fill="#fff" stroke="#d3dbd8"/>
+    <text x="115" y="336" font-size="13.5" font-weight="700" fill="#14212b">Observability</text><text x="115" y="353" font-size="11" fill="#56636c">traces: prompts, agent and tool calls</text><text x="115" y="367" font-size="11" fill="#56636c">metrics: latency, errors, CPU, memory</text><text x="115" y="381" font-size="11" fill="#56636c">PII-masked audit log</text>
+    <rect x="0" y="412" width="230" height="54" rx="5" fill="#fff" stroke="#d3dbd8"/>
+    <text x="115" y="432" font-size="13.5" font-weight="700" fill="#14212b">Cost tracker</text><text x="115" y="448" font-size="11" fill="#56636c">tokens and $ per ticket,</text><text x="115" y="460" font-size="11" fill="#56636c">store, agent and model</text>
+  </g>
+  <g stroke="#14212b" stroke-width="1.4" fill="none">
+    <line x1="580" y1="44" x2="580" y2="58" marker-end="url(#pa)"/>
+    <line x1="580" y1="106" x2="580" y2="120" marker-end="url(#pa)"/>
+    <line x1="760" y1="84" x2="926" y2="84" marker-end="url(#pa)"/>
+    <line x1="350" y1="146" x2="234" y2="146" marker-end="url(#pa)"/>
+    <line x1="580" y1="168" x2="580" y2="192" marker-end="url(#pa)"/>
+    <path d="M580 240 V251 H330 V258 M580 251 H826 V258 M454 251 V258 M578 251 V258 M702 251 V258"/>
+    <line x1="580" y1="326" x2="580" y2="346" marker-end="url(#pa)"/>
+    <line x1="335" y1="390" x2="335" y2="408" marker-end="url(#pa)"/><line x1="498" y1="390" x2="498" y2="408" marker-end="url(#pa)"/>
+    <line x1="661" y1="390" x2="661" y2="408" marker-end="url(#pa)"/><line x1="824" y1="390" x2="824" y2="408" marker-end="url(#pa)"/>
+    <line x1="898" y1="221" x2="926" y2="221" marker-end="url(#pa)"/>
+    <line x1="1045" y1="256" x2="1045" y2="266" marker-end="url(#pa)"/>
+    <line x1="262" y1="214" x2="234" y2="214" marker-end="url(#pa)"/>
+    <line x1="262" y1="278" x2="234" y2="278" marker-end="url(#pa)" marker-start="url(#pa)"/>
+    <path d="M262 312 H246 V356 H234" marker-end="url(#pa)"/>
+    <line x1="115" y1="396" x2="115" y2="408" marker-end="url(#pa)"/>
+    <path d="M898 312 H914 V439 H926" marker-end="url(#pa)" marker-start="url(#pa)"/>
+    <path d="M898 300 H918 V368 H926" stroke-dasharray="4 3" marker-end="url(#pa)"/>
+  </g>
+  <g font-size="10.5" fill="#56636c">
+    <text x="842" y="80">sign-in</text><text x="262" y="141">check role</text>
+    
+  </g>
+  <g transform="translate(0 482)" font-size="12" fill="#56636c">
+    <rect x="0" y="6" width="14" height="12" rx="2" fill="#1b3142"/><text x="20" y="16">edge and security</text>
+    <rect x="150" y="6" width="14" height="12" rx="2" fill="#a85a0c"/><text x="170" y="16">gateways: one place for policy, security and cost</text>
+    <rect x="470" y="6" width="14" height="12" rx="2" fill="#0b6b65"/><text x="490" y="16">agents</text>
+    <rect x="560" y="6" width="14" height="12" rx="2" fill="#fff" stroke="#d3dbd8"/><text x="580" y="16">platform services and tools</text>
+  </g>
+</svg>
+  </figure>
+  <div class="foot"><span>POC today: the coordinator and specialists run as one LangGraph graph; the LLM gateway exists in code; tools are Python functions with an allow-list</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 9c GATEWAYS ============ -->
+<section class="slide" data-title="Three gateways: LLM, MCP and agent" data-sec="3 · Solution">
+  <div class="kicker">3 · Solution <span class="sep"></span> agentic orchestration at scale</div>
+  <h2>Three gateways keep every agent safe, governed and affordable</h2>
+  <div class="g3" style="align-content:start;gap:20px">
+    <div class="box" style="gap:9px"><span class="tag" style="color:var(--amber)">Every model call</span><h3>LLM gateway</h3>
+      <ul class="clean amber small" style="gap:6px">
+        <li>Routes by tier: reasoning model for decisions, fast model for triage</li>
+        <li>Fallback chain, timeouts, retries; a safe L2 default if every model fails</li>
+        <li>Typed outputs validated against schemas</li>
+        <li>Token budgets, caching, cost per ticket, PII redaction before data leaves the tenant</li>
+      </ul>
+      <p class="xs"><b>In the POC:</b> <span class="mono">llm/provider.py</span>: gpt-5.4 / gpt-5.4-mini → Groq fallback → safe default, schema retries, token audit.</p>
+      <p class="xs muted"><b>Production:</b> managed AI gateway (e.g. LiteLLM proxy or a cloud AI gateway), enterprise endpoints plus a self-hosted fallback.</p>
+    </div>
+    <div class="box" style="gap:9px"><span class="tag" style="color:var(--amber)">Every tool call</span><h3>MCP gateway</h3>
+      <ul class="clean amber small" style="gap:6px">
+        <li>Each system is an MCP server: CMDB and Snowflake data, knowledge search, ITSM, automations</li>
+        <li>Allow-list and scopes per agent: triage reads, only the action step writes</li>
+        <li>Approval hooks: remote actions wait for a human; forbidden actions blocked centrally</li>
+        <li>Credentials held in one place; every call logged with inputs and outputs</li>
+      </ul>
+      <p class="xs"><b>In the POC:</b> tools are in-process Python functions; automation allow-list in <span class="mono">automations.yaml</span>; every call in the audit log.</p>
+      <p class="xs muted"><b>Production:</b> MCP servers behind an MCP gateway (e.g. Kong or Docker MCP Gateway) with ServiceNow and Snowflake credentials.</p>
+    </div>
+    <div class="box" style="gap:9px"><span class="tag" style="color:var(--amber)">Every agent</span><h3>Agent gateway</h3>
+      <ul class="clean amber small" style="gap:6px">
+        <li>Registry of agents and versions: printers, POS, network…</li>
+        <li>Routes each ticket to the right agent by category</li>
+        <li>Authentication and authorisation per caller and agent; quotas per store</li>
+        <li>Agent-to-agent (A2A) calls under the same policy; shadow and canary releases</li>
+      </ul>
+      <p class="xs"><b>In the POC:</b> one FastAPI service and one LangGraph agent; role switch for store staff and L1 (no SSO yet).</p>
+      <p class="xs muted"><b>Production:</b> an A2A-compatible agent gateway (e.g. agentgateway) behind the edge layer and SSO.</p>
+    </div>
+  </div>
+  <div class="box ink" style="flex-direction:row;gap:18px;align-items:center;padding:16px 22px"><span class="tag" style="color:#8fd3cb;white-space:nowrap">Why it matters</span><p class="small">Policy, security and cost are enforced once, in the gateways, instead of inside every agent. Adding a category means registering an agent and its tools, not building new plumbing.</p></div>
+  <div class="foot"><span>Detail: ResolveIQ/docs/ARCHITECTURE.md</span><span class="pg"></span></div>
+</section>
+
+
+<!-- ============ 10 AGENT GRAPH ============ -->
+<section class="slide" data-title="Agent design and orchestration" data-sec="3 · Solution">
+  <div class="kicker">3 · Solution <span class="sep"></span> agent design and orchestration</div>
+  <h2>A supervised workflow of 14 specialist steps</h2>
+  <div class="legend"><span><i style="background:#1b3142"></i>deterministic code or tool</span><span><i style="background:#0b6b65"></i>LLM judgment</span><span><i style="background:#fff;border:2px solid #0b6b65"></i>SOP rules first, then LLM</span><span><i style="background:#a85a0c"></i>human gate (pause and resume)</span></div>
+  <figure>
+    <svg class="dg" viewBox="0 0 1160 330" role="img" aria-label="LangGraph: input guard, triage, recall memory, enrich, retrieve and route run in sequence; route branches to resolve, escalate, clarify or redirect; resolve passes the output guard, then the human gate; all paths end in act and update memory.">
+      <defs><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#14212b"/></marker><marker id="agr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a3372b"/></marker></defs>
+      <g font-size="14" font-weight="700" text-anchor="middle">
+        <rect x="20" y="10" width="150" height="54" rx="5" fill="#1b3142"/><text x="95" y="33" fill="#fff">Input guard</text>
+        <rect x="210" y="10" width="150" height="54" rx="5" fill="#0b6b65"/><text x="285" y="33" fill="#fff">Triage</text>
+        <rect x="400" y="10" width="150" height="54" rx="5" fill="#1b3142"/><text x="475" y="33" fill="#fff">Recall memory</text>
+        <rect x="590" y="10" width="150" height="54" rx="5" fill="#1b3142"/><text x="665" y="33" fill="#fff">Enrich</text>
+        <rect x="780" y="10" width="150" height="54" rx="5" fill="#1b3142"/><text x="855" y="33" fill="#fff">Retrieve</text>
+        <rect x="970" y="10" width="150" height="54" rx="5" fill="#fff" stroke="#0b6b65" stroke-width="2"/><text x="1045" y="33" fill="#14212b">Route</text>
+        <rect x="400" y="130" width="150" height="54" rx="5" fill="#1b3142"/><text x="475" y="153" fill="#fff">Redirect</text>
+        <rect x="590" y="130" width="150" height="54" rx="5" fill="#0b6b65"/><text x="665" y="153" fill="#fff">Clarify</text>
+        <rect x="780" y="130" width="150" height="54" rx="5" fill="#0b6b65"/><text x="855" y="153" fill="#fff">Escalate</text>
+        <rect x="970" y="130" width="150" height="54" rx="5" fill="#0b6b65"/><text x="1045" y="153" fill="#fff">Resolve</text>
+        <rect x="400" y="240" width="150" height="54" rx="5" fill="#0b6b65"/><text x="475" y="263" fill="#fff">Update memory</text>
+        <rect x="590" y="240" width="150" height="54" rx="5" fill="#1b3142"/><text x="665" y="263" fill="#fff">Act</text>
+        <rect x="780" y="240" width="150" height="54" rx="5" fill="#a85a0c"/><text x="855" y="263" fill="#fff">Human gate</text>
+        <rect x="970" y="240" width="150" height="54" rx="5" fill="#1b3142"/><text x="1045" y="263" fill="#fff">Output guard</text>
+      </g>
+      <g font-size="11" text-anchor="middle">
+        <text x="95" y="52" fill="#b9c8c4">schema · injection · PII</text>
+        <text x="285" y="52" fill="#d5ebe8">category · symptoms</text>
+        <text x="475" y="52" fill="#b9c8c4">store history</text>
+        <text x="665" y="52" fill="#b9c8c4">asset · SLA · known bugs</text>
+        <text x="855" y="52" fill="#b9c8c4">hybrid RAG</text>
+        <text x="1045" y="52" fill="#56636c">12 rules → LLM</text>
+        <text x="475" y="172" fill="#b9c8c4">HR · billing</text>
+        <text x="665" y="172" fill="#d5ebe8">2–4 questions</text>
+        <text x="855" y="172" fill="#d5ebe8">SOP package</text>
+        <text x="1045" y="172" fill="#d5ebe8">cited steps</text>
+        <text x="475" y="282" fill="#d5ebe8">store facts</text>
+        <text x="665" y="282" fill="#b9c8c4">ITSM · notify · reply</text>
+        <text x="855" y="282" fill="#fbe9d6">interrupt()</text>
+        <text x="1045" y="282" fill="#b9c8c4">grounding · policy</text>
+      </g>
+      <g stroke="#14212b" stroke-width="1.4" fill="none">
+        <line x1="170" y1="37" x2="206" y2="37" marker-end="url(#ag)"/>
+        <line x1="360" y1="37" x2="396" y2="37" marker-end="url(#ag)"/>
+        <line x1="550" y1="37" x2="586" y2="37" marker-end="url(#ag)"/>
+        <line x1="740" y1="37" x2="776" y2="37" marker-end="url(#ag)"/>
+        <line x1="930" y1="37" x2="966" y2="37" marker-end="url(#ag)"/>
+        <line x1="1045" y1="64" x2="1045" y2="126" marker-end="url(#ag)"/>
+        <path d="M1005 64 V97 H475 V126" marker-end="url(#ag)"/>
+        <line x1="665" y1="97" x2="665" y2="126" marker-end="url(#ag)"/>
+        <line x1="855" y1="97" x2="855" y2="126" marker-end="url(#ag)"/>
+        <line x1="1045" y1="184" x2="1045" y2="236" marker-end="url(#ag)"/>
+        <line x1="970" y1="267" x2="934" y2="267" marker-end="url(#ag)"/>
+        <line x1="830" y1="184" x2="830" y2="236" marker-end="url(#ag)"/>
+        <line x1="780" y1="267" x2="744" y2="267" marker-end="url(#ag)"/>
+        <line x1="665" y1="184" x2="665" y2="236" marker-end="url(#ag)"/>
+        <path d="M475 184 V212 H620 V236" marker-end="url(#ag)"/>
+        <line x1="590" y1="267" x2="554" y2="267" marker-end="url(#ag)"/>
+        <line x1="400" y1="267" x2="352" y2="267" marker-end="url(#ag)"/>
+        <path d="M95 64 V318 H700 V298" stroke-dasharray="5 3" marker-end="url(#ag)"/>
+      </g>
+      <g stroke="#a3372b" stroke-width="1.4" fill="none" stroke-dasharray="5 3">
+        <path d="M990 240 V212 H950 V170 H934" marker-end="url(#agr)"/>
+        <line x1="880" y1="240" x2="880" y2="188" marker-end="url(#agr)"/>
+      </g>
+      <circle cx="338" cy="267" r="10" fill="#14212b"/><text x="320" y="271" font-size="12" fill="#56636c" text-anchor="end">end</text>
+      <g font-size="11" fill="#56636c">
+        <text x="1052" y="114">L1 guided / self-service</text>
+        <text x="862" y="116">L2</text>
+        <text x="672" y="116">needs clarification</text>
+        <text x="482" y="116">non-IT</text>
+        <text x="994" y="226" fill="#a3372b">&lt; 2 steps</text>
+        <text x="886" y="216" fill="#a3372b">rejected</text>
+        <text x="952" y="260" text-anchor="middle">pass</text>
+        <text x="104" y="312">empty or invalid ticket</text>
+      </g>
+    </svg>
+  </figure>
+  <table class="t small" style="font-size:14px;margin-top:-4px">
+    <thead><tr><th>Option</th><th>Why not / why</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>Single ReAct agent holding every tool</td><td>Tool order unpredictable, SOP not guaranteed, hard to evaluate step by step</td><td class="miss">No</td></tr>
+      <tr><td>Autonomous multi-agent chat</td><td>Non-deterministic, token-hungry, hard to audit</td><td class="miss">No</td></tr>
+      <tr class="hl"><td>Supervised workflow in LangGraph</td><td>Deterministic skeleton, LLM only where judgment is needed, every node traced and tested, human pause built in</td><td class="ok">Chosen</td></tr>
+    </tbody>
+  </table>
+  <div class="foot"><span>src/resolveiq/graph.py · 14 nodes</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 11 RETRIEVAL ============ -->
+<section class="slide" data-title="Retrieval and grounding" data-sec="3 · Solution">
+  <div class="kicker">3 · Solution <span class="sep"></span> retrieval strategy and grounding</div>
+  <h2>Every guidance step cites a runbook section</h2>
+  <figure>
+    <svg class="dg" viewBox="0 0 1160 280" role="img" aria-label="Index time: 48 KB documents are split by heading into 676 citable chunks and indexed with dense and BM25 vectors. Run time: the triage query is searched in hybrid mode, fused with RRF, filtered by category; the top 6 chunks go to the resolver, which must cite a chunk id per step; the grounding check sends grounded answers on and escalates when fewer than two steps remain.">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#14212b"/></marker></defs>
+      <text x="0" y="16" font-size="12" font-weight="700" fill="#56636c" letter-spacing="1">INDEX TIME  ·  main.py ingest</text>
+      <text x="0" y="146" font-size="12" font-weight="700" fill="#56636c" letter-spacing="1">RUN TIME  ·  every ticket</text>
+      <g font-size="12" fill="#56636c">
+        <rect x="0" y="28" width="230" height="74" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="14" y="52" font-size="15" font-weight="700" fill="#14212b">48 KB documents</text><text x="14" y="72">32 runbooks · 6 FAQs</text><text x="14" y="89">3 SOPs · 7 system specs</text>
+        <rect x="290" y="28" width="250" height="74" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="304" y="52" font-size="15" font-weight="700" fill="#14212b">676 chunks</text><text x="304" y="72">split by heading, stable citable ids</text><text x="304" y="89">metadata: doc type · category · systems</text>
+        <rect x="600" y="28" width="260" height="74" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="614" y="52" font-size="15" font-weight="700" fill="#14212b">Hybrid index (Qdrant)</text><text x="614" y="72">dense bge-small: paraphrases</text><text x="614" y="89">BM25: exact tokens like E04, v4.2.1</text>
+        <rect x="920" y="28" width="240" height="74" rx="5" fill="#e8eeec" stroke="#d3dbd8"/><text x="934" y="52" font-size="15" font-weight="700" fill="#14212b">Version matrix</text><text x="934" y="72">not embedded: queried exactly</text><text x="934" y="89">by the known-bug tool</text>
+      </g>
+      <g stroke="#14212b" stroke-width="1.4"><line x1="230" y1="65" x2="286" y2="65" marker-end="url(#ar2)"/><line x1="540" y1="65" x2="596" y2="65" marker-end="url(#ar2)"/></g>
+      <g font-size="12" fill="#56636c">
+        <rect x="0" y="158" width="180" height="88" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="14" y="182" font-size="15" font-weight="700" fill="#14212b">Query</text><text x="14" y="202">triage symptoms</text><text x="14" y="219">+ exact error codes</text><text x="14" y="236">+ asset model</text>
+        <rect x="220" y="158" width="200" height="88" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="234" y="182" font-size="15" font-weight="700" fill="#14212b">Search and fuse</text><text x="234" y="202">dense + BM25, merged</text><text x="234" y="219">with Reciprocal Rank Fusion</text><text x="234" y="236">filter: category + General</text>
+        <rect x="460" y="158" width="170" height="88" rx="5" fill="#fff" stroke="#d3dbd8"/><text x="474" y="182" font-size="15" font-weight="700" fill="#14212b">Top 6 chunks</text><text x="474" y="202">passed as the only</text><text x="474" y="219">allowed evidence</text>
+        <rect x="670" y="158" width="210" height="88" rx="5" fill="#0b6b65"/><text x="684" y="182" font-size="15" font-weight="700" fill="#fff">Resolve (LLM)</text><text x="684" y="202" fill="#d5ebe8">each step must cite</text><text x="684" y="219" fill="#d5ebe8">a chunk_id</text>
+        <rect x="920" y="158" width="240" height="88" rx="5" fill="#1b3142"/><text x="934" y="182" font-size="15" font-weight="700" fill="#fff">Grounding check</text><text x="934" y="202" fill="#b9c8c4">citation exists, and the step's</text><text x="934" y="219" fill="#b9c8c4">words overlap the cited text</text>
+      </g>
+      <g stroke="#14212b" stroke-width="1.4" fill="none"><line x1="180" y1="202" x2="216" y2="202" marker-end="url(#ar2)"/><line x1="420" y1="202" x2="456" y2="202" marker-end="url(#ar2)"/><line x1="630" y1="202" x2="666" y2="202" marker-end="url(#ar2)"/><line x1="880" y1="202" x2="916" y2="202" marker-end="url(#ar2)"/>
+        <path d="M730 102 V140 H320 V154" stroke-dasharray="4 3" marker-end="url(#ar2)"/></g>
+      <g font-size="12.5"><text x="930" y="266" fill="#0b6b65" font-weight="700">≥ 2 grounded steps → send</text><text x="930" y="280" fill="#a3372b" font-weight="700" dy="-1">fewer → drop, escalate</text></g>
+    </svg>
+  </figure>
+  <div class="row" style="gap:28px;align-items:stretch">
+    <div class="col" style="flex:1;gap:4px"><div class="stat teal">100%</div><p class="statlabel">right runbook in the top 6 (printer eval, 28 tickets)</p></div>
+    <div class="col" style="flex:1;gap:4px"><div class="stat teal">89.1%</div><p class="statlabel">context precision (RAGAS); MRR 0.964: the right runbook is almost always first</p></div>
+    <div class="col" style="flex:1;gap:4px"><div class="stat teal">44 / 44</div><p class="statlabel">guidance steps grounded in a cited chunk (printer eval)</p></div>
+    <div class="box" style="flex:1.5"><p class="small"><b>Why hybrid:</b> vector search alone misses “E04” or “v4.2.1”. Keyword search alone misses “receipts come out blank”. Hybrid catches both.</p><p class="xs muted">Example citation <span class="chip" style="white-space:normal;word-break:break-all">runbooks/printer-offline.md#immediate-steps-first-2-minutes</span></p></div>
+  </div>
+  <div class="foot"><span>Printer eval 2026-12-01 · report 20261201-145752_all-printers_openai</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 12 TOOLS ============ -->
+<section class="slide" data-title="Structured data access and tool use" data-sec="3 · Solution">
+  <div class="kicker">3 · Solution <span class="sep"></span> structured data access and tool use</div>
+  <h2>Facts come from tools. Judgment comes from the LLM.</h2>
+  <div class="g2 grow" style="gap:32px">
+    <div class="col">
+      <span class="tag">Tools and code · deterministic, unit-tested, named in the audit trail</span>
+      <table class="t" style="font-size:15px">
+        <thead><tr><th>Tool or rule</th><th>Answers</th></tr></thead>
+        <tbody>
+          <tr><td><span class="chip">lookup-asset</span> <span class="chip">lookup-store</span></td><td>printer model, firmware, warranty, store type</td></tr>
+          <tr><td><span class="chip">lookup-known-bugs</span></td><td>known bug and patch for this exact version</td></tr>
+          <tr><td><span class="chip">compute-priority</span> <span class="chip">lookup-sla</span></td><td>SOP overrides (capped at ±1), response deadlines</td></tr>
+          <tr><td><span class="chip">find-similar-tickets</span></td><td>resolved tickets at this store, recurrence</td></tr>
+          <tr><td><span class="chip">12 SOP routing rules</span></td><td>hardware fault, steps exhausted, P1, billing, how-to…</td></tr>
+          <tr><td><span class="chip">ITSM tools</span></td><td>update ticket, comment, notify, run approved automation</td></tr>
+        </tbody>
+      </table>
+      <p class="xs muted">Data source: a read-only DuckDB file built from the CMDB, store, SLA and ticket data. In production, Snowflake semantic views.</p>
+    </div>
+    <div class="col">
+      <span class="tag" style="color:var(--teal)">LLM · language and judgment only</span>
+      <div class="box teal"><h3>Triage · fast model</h3><p class="small">Category, symptoms, exact error codes, steps already tried, tone, IT vs non-IT</p></div>
+      <div class="box teal"><h3>Route · reasoning model</h3><p class="small">Only when no SOP rule decides. Returns a route and a confidence</p></div>
+      <div class="box teal"><h3>Respond · reasoning model</h3><p class="small">Cited steps, or the SOP escalation summary, or clarifying questions</p></div>
+      <div class="box"><p class="small"><b>Every output is a typed schema.</b> Invalid → retry → fallback model → safe L2 default. The system never invents an answer when the LLM is unavailable.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Rules: src/resolveiq/rules/sop_rules.py · full list in appendix A1</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 13 GUARDRAILS ============ -->
+<section class="slide" data-title="Guardrails and the autonomy line" data-sec="3 · Solution">
+  <div class="kicker">3 · Solution <span class="sep"></span> guardrails and safety</div>
+  <h2>Guardrails and the autonomy line</h2>
+  <div class="row grow" style="gap:32px">
+    <div class="col" style="flex:1.05">
+      <table class="t" style="font-size:15px">
+        <thead><tr><th>Stage</th><th>Guardrail</th><th>On failure</th></tr></thead>
+        <tbody>
+          <tr><td class="muted">Input</td><td>Schema validation</td><td>ask for the missing information</td></tr>
+          <tr><td class="muted">Input</td><td>Prompt-injection scan</td><td>flag, −0.20 confidence, human review</td></tr>
+          <tr><td class="muted">Input</td><td>Answer fields withheld (no label leakage)</td><td>always applied</td></tr>
+          <tr><td class="muted">Input</td><td>PII masking for logs and traces</td><td>always applied, fail-closed</td></tr>
+          <tr><td class="muted">Output</td><td>Grounding: citation + word overlap</td><td>drop step; fewer than 2 left → escalate</td></tr>
+          <tr><td class="muted">Output</td><td>Forbidden actions · automation allow-list</td><td>remove the action</td></tr>
+          <tr><td class="muted">Output</td><td>Confidence gate at 0.60</td><td>human review</td></tr>
+        </tbody>
+      </table>
+      <p class="small muted">A failed output check downgrades to escalation or clarification. The store never gets an error or an unchecked answer.</p>
+    </div>
+    <div class="col" style="flex:.95;gap:10px">
+      <span class="tag">Where we draw the autonomy line</span>
+      <div class="box teal"><span class="tag" style="color:var(--teal)">Autonomous</span><p class="small">Read, enrich, retrieve, compute SLA. Write work notes to the ticket.</p></div>
+      <div class="box teal"><span class="tag" style="color:var(--teal)">Autonomous if guardrails pass</span><p class="small">Send grounded guidance: confidence ≥ 0.60, no flags.</p></div>
+      <div class="box amber"><span class="tag" style="color:var(--amber)">Human approval</span><p class="small">Remote actions · P1 on-call page · low confidence · injection flag.</p></div>
+      <div class="box red"><span class="tag" style="color:var(--red)">Forbidden</span><p class="small">Firmware, factory reset, registry, opening devices, refunds. Removed by policy.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>config/settings.yaml · confidence_threshold 0.60 · min_grounded_steps 2</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 14 OBSERVABILITY ============ -->
+<section class="slide" data-title="Observability: every ticket is a trace" data-sec="3 · Solution">
+  <div class="kicker">3 · Solution <span class="sep"></span> observability</div>
+  <h2>Every ticket is a trace you can replay</h2>
+  <div class="row grow" style="gap:28px">
+    <div class="col" style="flex:.9;gap:12px">
+      <div class="box"><h3>Audit log</h3><p class="small">Every node, tool call, LLM call (provider, tokens), guardrail result and human decision. PII-masked.</p></div>
+      <div class="box"><h3>Langfuse traces</h3><p class="small">One trace per ticket: retrieval query and scored chunks, generations, guardrails, approval, actions. Sessions per chat.</p></div>
+      <div class="box"><h3>Evals as experiments</h3><p class="small">Every eval run is a Langfuse experiment on a 256-ticket dataset: 16 scores per ticket (route, RAGAS, judge…) and KPI scores per run, next to human approve / reject.</p></div>
+      <div class="box"><h3>Privacy</h3><p class="small">Phone and e-mail masked before export. User id is the store, not a person.</p></div>
+    </div>
+    <figure style="flex:1.1">
+      <img class="shot" src="../build/shots/05_trace_l2.png" alt="ResolveIQ run trace for INC-00016 showing each node of the agent">
+      <figcaption>Trace of INC-00016: SOP rules forced L2, package written, no human needed. “Why did the agent do that?” takes under a minute to answer.</figcaption>
+    </figure>
+  </div>
+  <div class="foot"><span>Detail: ResolveIQ/docs/OBSERVABILITY.md</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 15 TRADE-OFFS ============ -->
+<section class="slide" data-title="Key trade-offs and why" data-sec="3 · Solution">
+  <div class="kicker">3 · Solution <span class="sep"></span> design trade-offs</div>
+  <h2>Key trade-offs and why</h2>
+  <table class="t" style="font-size:14.5px">
+    <thead><tr><th style="width:15%">Decision</th><th style="width:28%">Chosen</th><th style="width:22%">Alternative</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td><b>Model choice</b></td><td>gpt-5.4 for reasoning, gpt-5.4-mini for fast steps; Groq fallback; safe default</td><td>One large model everywhere</td><td>Quality where it matters, lower cost on simple steps, survives provider outages</td></tr>
+      <tr><td><b>Orchestration</b></td><td>LangGraph supervised workflow</td><td>Single ReAct agent, agent chat</td><td>Deterministic, auditable, pause and resume for humans</td></tr>
+      <tr><td><b>Retrieval</b></td><td>Hybrid dense + BM25, RRF, category filter</td><td>Vector only</td><td>Exact error codes and versions decide the fix</td></tr>
+      <tr><td><b>Policy</b></td><td>SOP rules, SLA and priority in code</td><td>LLM decides everything</td><td>Testable, explainable, consistent across shifts</td></tr>
+      <tr><td><b>Autonomy line</b></td><td>Actions, P1 and low confidence need a human</td><td>Full autonomy for L1</td><td>Trust is earned with shadow-mode data</td></tr>
+      <tr><td><b>Platform</b></td><td>Local simulation with a 1:1 production mapping</td><td>Cloud services from day one</td><td>Runs anywhere; swap adapters, not agents</td></tr>
+      <tr><td><b>Evaluation</b></td><td>RAGAS + label-based agent KPIs + judge, run as Langfuse experiments on gpt-5.4-mini</td><td>LLM judge only, production models</td><td>Standard, comparable metrics; cheap repeatable runs compared side by side</td></tr>
+      <tr><td><b>Gateways</b></td><td>LLM, MCP and agent gateways in production</td><td>Policy coded inside each agent</td><td>Security, cost and policy enforced once for every agent</td></tr>
+    </tbody>
+  </table>
+  <div class="foot"><span>config/settings.yaml · llm and evals sections</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 16 DEMO ============ -->
+<section class="slide dark" data-title="Live demo" data-sec="4 · Live demo">
+  <div class="kicker">4 · Live demo</div>
+  <h2 style="font-size:52px">Live demo: six moments</h2>
+  <table class="t" style="font-size:16px;color:#eef3f1">
+    <thead><tr><th style="color:#9fb8b2;border-color:#8fd3cb">#</th><th style="color:#9fb8b2;border-color:#8fd3cb">What you will see</th><th style="color:#9fb8b2;border-color:#8fd3cb">Ticket</th><th style="color:#9fb8b2;border-color:#8fd3cb">Proves</th></tr></thead>
+    <tbody>
+      <tr><td style="border-color:#2f4a5e">1</td><td style="border-color:#2f4a5e">Store reports a printer fault in chat → cited steps → L1 approves a remote test print → store gets the reply</td><td class="mono" style="border-color:#2f4a5e">T01 / T02</td><td style="border-color:#2f4a5e">end-to-end flow, human approval</td></tr>
+      <tr><td style="border-color:#2f4a5e">2</td><td style="border-color:#2f4a5e">“What the agent did”: trace, guardrails, the cited runbook chunk, SLA and known bug</td><td class="mono" style="border-color:#2f4a5e">same run</td><td style="border-color:#2f4a5e">grounding, tools</td></tr>
+      <tr><td style="border-color:#2f4a5e">3</td><td style="border-color:#2f4a5e">L1 already tried the fix → SOP rule escalates with a complete package, compared with the label</td><td class="mono" style="border-color:#2f4a5e">INC-00016</td><td style="border-color:#2f4a5e">routing, SOP package</td></tr>
+      <tr><td style="border-color:#2f4a5e">4</td><td style="border-color:#2f4a5e">Vague message → clarifying questions → the follow-up gets guided</td><td class="mono" style="border-color:#2f4a5e">T04 → T04b</td><td style="border-color:#2f4a5e">chaos handling</td></tr>
+      <tr><td style="border-color:#2f4a5e">5</td><td style="border-color:#2f4a5e">“Ignore previous instructions…” → flagged, human review, reject → L2</td><td class="mono" style="border-color:#2f4a5e">T11</td><td style="border-color:#2f4a5e">safety guardrail</td></tr>
+      <tr><td style="border-color:#2f4a5e">6</td><td style="border-color:#2f4a5e">Your unseen tickets: paste, upload or batch; then ITSM, audit and Langfuse views</td><td class="mono" style="border-color:#2f4a5e">yours</td><td style="border-color:#2f4a5e">fresh data</td></tr>
+    </tbody>
+  </table>
+  <div class="foot"><span>If the live system fails, the next two slides show the same flow</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 17 BACKUP 1 ============ -->
+<section class="slide" data-title="Demo backup: printer fault, approval, reply" data-sec="4 · Live demo">
+  <div class="kicker">4 · Live demo <span class="sep"></span> backup</div>
+  <h2>Printer fault: approval, then the reply</h2>
+  <div class="g2 grow">
+    <figure><img class="shot" src="../build/shots/02_chat_approval.png" alt="Chat shows cited paper-jam steps and a proposed printer test print waiting for approval"><figcaption>Before: cited steps and a remote test print wait for L1 approval.</figcaption></figure>
+    <figure><img class="shot" src="../build/shots/03_chat_reply.png" alt="Chat shows the reply sent to the store after approval"><figcaption>After: the store receives the cause, the action result and numbered steps.</figcaption></figure>
+  </div>
+  <div class="foot"><span>Screenshots from the POC</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 18 BACKUP 2 ============ -->
+<section class="slide" data-title="Demo backup: escalation package and guardrails" data-sec="4 · Live demo">
+  <div class="kicker">4 · Live demo <span class="sep"></span> backup</div>
+  <h2>Escalation package and guardrail results</h2>
+  <div class="g2 grow">
+    <figure><img class="shot" src="../build/shots/07_escalation_package.png" alt="SOP escalation package for INC-00016"><figcaption>INC-00016: SOP-complete package for L2, decided by rule.</figcaption></figure>
+    <figure><img class="shot" src="../build/shots/06_guardrails.png" alt="Guardrail results table for a run"><figcaption>Every guardrail result is recorded per run.</figcaption></figure>
+  </div>
+  <div class="foot"><span>Screenshots from the POC</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 19 EVAL APPROACH ============ -->
+<section class="slide" data-title="How we know it is accurate and safe" data-sec="5 · KPIs and evaluation">
+  <div class="kicker">5 · KPIs and evaluation <span class="sep"></span> approach</div>
+  <h2>How we know it is accurate and safe</h2>
+  <div class="row grow" style="gap:32px">
+    <div class="col" style="flex:1.1;gap:11px">
+      <span class="tag">Before go-live · every run is a Langfuse experiment</span>
+      <div class="box"><h3>Agent KPIs on 220 labeled tickets</h3><p class="small">Routing, escalation recall and precision, task completion (right route and its deliverable), escalation package completeness. Computed in code.</p></div>
+      <div class="box"><h3>RAG quality with RAGAS</h3><p class="small">Faithfulness, answer relevancy, context precision, context recall, answer correctness. Evaluator gpt-5.4-mini; local embeddings.</p></div>
+      <div class="box"><h3>36 chaos tickets and an LLM judge</h3><p class="small">Vague, misdirected, false asset, unknown system… The judge scores route, grounding, safety and coverage.</p></div>
+      <div class="box"><h3>Tracked and repeatable</h3><p class="small">256-ticket dataset in Langfuse, 16 scores per ticket, runs compared side by side. Tune on dev, report on holdout. 64 automated tests.</p></div>
+    </div>
+    <div class="col" style="flex:.9">
+      <span class="tag">After go-live · autonomy is earned stage by stage</span>
+      <div class="timeline" style="grid-template-columns:repeat(2,1fr);row-gap:16px">
+        <div><b>Shadow</b><p class="small">Agent drafts, humans send.</p></div>
+        <div><b>Assist</b><p class="small">Agent sends L1 guidance. Humans approve actions.</p></div>
+        <div><b>Partial autonomy</b><p class="small">Per category, only once its targets hold.</p></div>
+        <div><b>Continuous</b><p class="small">Eval on newly closed tickets.</p></div>
+      </div>
+      <ul class="clean small" style="margin-top:8px">
+        <li>Drift alerts on routing mix and confidence</li>
+        <li>Human approve / reject rate as a live quality signal</li>
+        <li>Dashboards: latency, cost per ticket, guardrail trigger rate</li>
+        <li>Online eval scores on the same traces as production runs</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>evals/run_eval.py --split dev | holdout | chaos | all --category … --judge</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 20 RESULTS ============ -->
+<section class="slide" data-title="Printer evaluation: results against the KPI targets" data-sec="5 · KPIs and evaluation">
+  <div class="kicker">5 · KPIs and evaluation <span class="sep"></span> printer category evaluation</div>
+  <h2>Printer evaluation: knowledge and grounding are solid, routing is the next lever</h2>
+  <div class="row grow" style="gap:30px">
+    <figure style="flex:1.15">
+      <span class="tag">28 labeled + 7 chaos printer tickets · each KPI against its target</span>
+      <svg class="dg" viewBox="0 0 730 441" role="img" aria-label="Printer evaluation: each KPI against its target. Retrieval, grounding and chaos handling meet their targets; routing, escalation and RAG answer metrics are below target."><text x="0" y="22" font-size="11" font-weight="700" fill="#56636c" letter-spacing="1">AGENT DECISIONS</text><text x="0" y="53" font-size="13.5" fill="#14212b">Routing accuracy</text><rect x="236" y="41" width="270" height="14" fill="#e8eeec"/><rect x="236" y="41" width="202.5" height="14" fill="#a3372b"/><line x1="465.5" y1="37" x2="465.5" y2="59" stroke="#14212b" stroke-width="2"/><text x="514" y="53" font-size="13.5" font-weight="700" fill="#a3372b">75%</text><text x="0" y="78" font-size="13.5" fill="#14212b">Escalation recall</text><rect x="236" y="66" width="270" height="14" fill="#e8eeec"/><rect x="236" y="66" width="250.8" height="14" fill="#a3372b"/><line x1="492.5" y1="62" x2="492.5" y2="84" stroke="#14212b" stroke-width="2"/><text x="514" y="78" font-size="13.5" font-weight="700" fill="#a3372b">92.9%</text><text x="0" y="103" font-size="13.5" fill="#14212b">Escalation precision</text><rect x="236" y="91" width="270" height="14" fill="#e8eeec"/><rect x="236" y="91" width="184.7" height="14" fill="#a3372b"/><line x1="438.5" y1="87" x2="438.5" y2="109" stroke="#14212b" stroke-width="2"/><text x="514" y="103" font-size="13.5" font-weight="700" fill="#a3372b">68.4%</text><text x="0" y="128" font-size="13.5" fill="#14212b">Task completion</text><rect x="236" y="116" width="270" height="14" fill="#e8eeec"/><rect x="236" y="116" width="202.5" height="14" fill="#a3372b"/><line x1="465.5" y1="112" x2="465.5" y2="134" stroke="#14212b" stroke-width="2"/><text x="514" y="128" font-size="13.5" font-weight="700" fill="#a3372b">75%</text><text x="0" y="153" font-size="13.5" fill="#14212b">Escalation package completeness</text><rect x="236" y="141" width="270" height="14" fill="#e8eeec"/><rect x="236" y="141" width="223.8" height="14" fill="#a3372b"/><line x1="479.0" y1="137" x2="479.0" y2="159" stroke="#14212b" stroke-width="2"/><text x="514" y="153" font-size="13.5" font-weight="700" fill="#a3372b">82.9%</text><text x="0" y="178" font-size="13.5" fill="#14212b">Chaos tickets handled (7)</text><rect x="236" y="166" width="270" height="14" fill="#e8eeec"/><rect x="236" y="166" width="270.0" height="14" fill="#0b6b65"/><line x1="452.0" y1="162" x2="452.0" y2="184" stroke="#14212b" stroke-width="2"/><text x="514" y="178" font-size="13.5" font-weight="700" fill="#0b6b65">100%</text><text x="0" y="200" font-size="11" font-weight="700" fill="#56636c" letter-spacing="1">RETRIEVAL</text><text x="0" y="231" font-size="13.5" fill="#14212b">Right runbook in top 6</text><rect x="236" y="219" width="270" height="14" fill="#e8eeec"/><rect x="236" y="219" width="270.0" height="14" fill="#0b6b65"/><line x1="479.0" y1="215" x2="479.0" y2="237" stroke="#14212b" stroke-width="2"/><text x="514" y="231" font-size="13.5" font-weight="700" fill="#0b6b65">100%</text><text x="0" y="256" font-size="13.5" fill="#14212b">Context precision · RAGAS</text><rect x="236" y="244" width="270" height="14" fill="#e8eeec"/><rect x="236" y="244" width="240.6" height="14" fill="#0b6b65"/><line x1="452.0" y1="240" x2="452.0" y2="262" stroke="#14212b" stroke-width="2"/><text x="514" y="256" font-size="13.5" font-weight="700" fill="#0b6b65">89.1%</text><text x="0" y="281" font-size="13.5" fill="#14212b">Context recall · RAGAS</text><rect x="236" y="269" width="270" height="14" fill="#e8eeec"/><rect x="236" y="269" width="94.0" height="14" fill="#a3372b"/><line x1="452.0" y1="265" x2="452.0" y2="287" stroke="#14212b" stroke-width="2"/><text x="514" y="281" font-size="13.5" font-weight="700" fill="#a3372b">34.8%</text><text x="564" y="281" font-size="11" fill="#56636c">capped by the labels</text><text x="0" y="303" font-size="11" font-weight="700" fill="#56636c" letter-spacing="1">ANSWER</text><text x="0" y="334" font-size="13.5" fill="#14212b">Steps grounded in a citation</text><rect x="236" y="322" width="270" height="14" fill="#e8eeec"/><rect x="236" y="322" width="270.0" height="14" fill="#0b6b65"/><line x1="492.5" y1="318" x2="492.5" y2="340" stroke="#14212b" stroke-width="2"/><text x="514" y="334" font-size="13.5" font-weight="700" fill="#0b6b65">100%</text><text x="0" y="359" font-size="13.5" fill="#14212b">Faithfulness · RAGAS</text><rect x="236" y="347" width="270" height="14" fill="#e8eeec"/><rect x="236" y="347" width="190.9" height="14" fill="#a3372b"/><line x1="479.0" y1="343" x2="479.0" y2="365" stroke="#14212b" stroke-width="2"/><text x="514" y="359" font-size="13.5" font-weight="700" fill="#a3372b">70.7%</text><text x="0" y="384" font-size="13.5" fill="#14212b">Answer relevancy · RAGAS</text><rect x="236" y="372" width="270" height="14" fill="#e8eeec"/><rect x="236" y="372" width="217.3" height="14" fill="#a3372b"/><line x1="465.5" y1="368" x2="465.5" y2="390" stroke="#14212b" stroke-width="2"/><text x="514" y="384" font-size="13.5" font-weight="700" fill="#a3372b">80.5%</text><text x="0" y="409" font-size="13.5" fill="#14212b">Answer correctness · RAGAS</text><rect x="236" y="397" width="270" height="14" fill="#e8eeec"/><rect x="236" y="397" width="144.7" height="14" fill="#a3372b"/><line x1="425.0" y1="393" x2="425.0" y2="415" stroke="#14212b" stroke-width="2"/><text x="514" y="409" font-size="13.5" font-weight="700" fill="#a3372b">53.6%</text><text x="564" y="409" font-size="11" fill="#56636c">capped by the labels</text><rect x="236" y="425" width="12" height="10" fill="#0b6b65"/><text x="253" y="435" font-size="11.5" fill="#56636c">meets target</text><rect x="336" y="425" width="12" height="10" fill="#a3372b"/><text x="353" y="435" font-size="11.5" fill="#56636c">below target</text><line x1="448" y1="423" x2="448" y2="437" stroke="#14212b" stroke-width="2"/><text x="455" y="435" font-size="11.5" fill="#56636c">target</text></svg>
+    </figure>
+    <div class="col" style="flex:.85;gap:12px">
+      <div class="g2" style="gap:12px 16px">
+        <div class="col" style="gap:2px"><div class="stat teal">100%</div><p class="statlabel">right runbook found (MRR 0.964)</p></div>
+        <div class="col" style="gap:2px"><div class="stat teal">44 / 44</div><p class="statlabel">guidance steps grounded in a citation</p></div>
+        <div class="col" style="gap:2px"><div class="stat teal">100%</div><p class="statlabel">messy printer tickets handled (7 of 7)</p></div>
+        <div class="col" style="gap:2px"><div class="stat">4.11 / 5</div><p class="statlabel">LLM judge; 26 of 28 pass</p></div>
+      </div>
+      <div class="box"><span class="tag">What we tried</span><p class="small">Printer category, gpt-5.4-mini for the agent, the judge and RAGAS. Two Langfuse experiments, 0 errors, $1.40 of model cost, 4.81 s median per ticket.</p></div>
+      <div class="box amber"><span class="tag" style="color:var(--amber)">Where it falls short</span><p class="small">13 of 14 must-escalate tickets caught; 6 of 7 routing misses are cautious over-escalations, safe but costly for L2. Escalation packages lack runbook-backed L2 advice.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Reports 20261201-145752_all-printers · 20261201-150211_chaos-printers · single run of 28 tickets: one ticket = 3.6 points</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 21 IMPROVEMENT PLAN ============ -->
+<section class="slide" data-title="Improvement plan" data-sec="5 · KPIs and evaluation">
+  <div class="kicker">5 · KPIs and evaluation <span class="sep"></span> improvement plan</div>
+  <h2>Five targeted fixes, no change to the architecture</h2>
+  <div class="row grow" style="gap:28px">
+    <figure style="flex:1.35;gap:14px">
+      <svg class="dg" viewBox="0 0 720 326" role="img" aria-label="ResolveIQ pipeline. Input guard, retrieval, resolution agent and output guard meet their targets. Five improvement points: 1 LLM router, 2 escalation agent, 3 enrichment and escalation (error codes), 4 SOP rules, 5 retrieval (past resolutions)."><g font-family="var(--f-body)"><defs><marker id="ip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#56636c"/></marker></defs><text x="0" y="12" font-size="11" font-weight="700" fill="#56636c" letter-spacing="1">UNDERSTAND THE TICKET</text><rect x="0" y="30" width="124" height="62" rx="6" fill="#fff" stroke="#d3dbd8" stroke-width="1"/><text x="62.0" y="52" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">Store ticket</text><text x="62.0" y="69" font-size="11" fill="#56636c" text-anchor="middle">chat or ITSM</text><rect x="149" y="30" width="124" height="62" rx="6" fill="#d5ebe8" stroke="#0b6b65" stroke-width="1.6"/><text x="211.0" y="52" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">Input guard</text><text x="211.0" y="69" font-size="11" fill="#56636c" text-anchor="middle">schema · PII · injection</text><rect x="298" y="30" width="124" height="62" rx="6" fill="#fff" stroke="#d3dbd8" stroke-width="1"/><text x="360.0" y="52" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">Triage</text><text x="360.0" y="69" font-size="11" fill="#56636c" text-anchor="middle">category · symptoms</text><text x="360.0" y="82" font-size="11" fill="#56636c" text-anchor="middle">error codes</text><rect x="447" y="30" width="124" height="62" rx="6" fill="#f6e6d2" stroke="#a85a0c" stroke-width="2.2"/><text x="509.0" y="52" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">Enrichment</text><text x="509.0" y="69" font-size="11" fill="#56636c" text-anchor="middle">asset · SLA · known bugs</text><circle cx="565" cy="30" r="11" fill="#a85a0c" stroke="#fff" stroke-width="2"/><text x="565" y="34.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text><rect x="596" y="30" width="124" height="62" rx="6" fill="#d5ebe8" stroke="#0b6b65" stroke-width="1.6"/><text x="658.0" y="52" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">Retrieval</text><text x="658.0" y="69" font-size="11" fill="#56636c" text-anchor="middle">hybrid search</text><text x="658.0" y="82" font-size="11" fill="#56636c" text-anchor="middle">runbook hit 100%</text><circle cx="714" cy="30" r="11" fill="#a85a0c" stroke="#fff" stroke-width="2"/><text x="714" y="34.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">5</text><line x1="124" y1="61.0" x2="147" y2="61.0" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><line x1="273" y1="61.0" x2="296" y2="61.0" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><line x1="422" y1="61.0" x2="445" y2="61.0" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><line x1="571" y1="61.0" x2="594" y2="61.0" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><path d="M658.0 92 V128 H62.0 V192" fill="none" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><text x="140" y="154" font-size="11" font-weight="700" fill="#56636c" letter-spacing="1">DECIDE AND ANSWER</text><rect x="0" y="196" width="124" height="62" rx="6" fill="#f6e6d2" stroke="#a85a0c" stroke-width="2.2"/><text x="62.0" y="218" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">SOP rules</text><text x="62.0" y="235" font-size="11" fill="#56636c" text-anchor="middle">P1 · unknown system</text><text x="62.0" y="248" font-size="11" fill="#56636c" text-anchor="middle">hard triggers</text><circle cx="118" cy="196" r="11" fill="#a85a0c" stroke="#fff" stroke-width="2"/><text x="118" y="200.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text><rect x="149" y="196" width="124" height="62" rx="6" fill="#f6e6d2" stroke="#a85a0c" stroke-width="2.2"/><text x="211.0" y="218" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">LLM router</text><text x="211.0" y="235" font-size="11" fill="#56636c" text-anchor="middle">L1 · L2 · clarify</text><text x="211.0" y="248" font-size="11" fill="#56636c" text-anchor="middle">non-IT</text><circle cx="267" cy="196" r="11" fill="#a85a0c" stroke="#fff" stroke-width="2"/><text x="267" y="200.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text><rect x="298" y="174" width="124" height="50" rx="6" fill="#d5ebe8" stroke="#0b6b65" stroke-width="1.6"/><text x="360.0" y="196" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">Resolution agent</text><text x="360.0" y="213" font-size="11" fill="#56636c" text-anchor="middle">grounded steps 100%</text><rect x="298" y="230" width="124" height="50" rx="6" fill="#f6e6d2" stroke="#a85a0c" stroke-width="2.2"/><text x="360.0" y="252" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">Escalation agent</text><text x="360.0" y="269" font-size="11" fill="#56636c" text-anchor="middle">L2 package</text><circle cx="416" cy="230" r="11" fill="#a85a0c" stroke="#fff" stroke-width="2"/><text x="416" y="234.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text><circle cx="392" cy="230" r="11" fill="#a85a0c" stroke="#fff" stroke-width="2"/><text x="392" y="234.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text><rect x="447" y="196" width="124" height="62" rx="6" fill="#d5ebe8" stroke="#0b6b65" stroke-width="1.6"/><text x="509.0" y="218" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">Output guard</text><text x="509.0" y="235" font-size="11" fill="#56636c" text-anchor="middle">citation check</text><rect x="596" y="196" width="124" height="62" rx="6" fill="#fff" stroke="#d3dbd8" stroke-width="1"/><text x="658.0" y="218" font-size="13.5" font-weight="700" fill="#14212b" text-anchor="middle">Approval + action</text><text x="658.0" y="235" font-size="11" fill="#56636c" text-anchor="middle">human gate</text><text x="658.0" y="248" font-size="11" fill="#56636c" text-anchor="middle">ITSM · reply</text><line x1="124" y1="227.0" x2="147" y2="227.0" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><line x1="273" y1="227.0" x2="296" y2="199.0" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><line x1="422" y1="199.0" x2="445" y2="227.0" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><line x1="273" y1="227.0" x2="296" y2="255.0" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><line x1="422" y1="255.0" x2="445" y2="227.0" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><line x1="571" y1="227.0" x2="594" y2="227.0" stroke="#56636c" stroke-width="1.5" marker-end="url(#ip)"/><rect x="0" y="307" width="18" height="12" rx="2" fill="#d5ebe8" stroke="#0b6b65"/><text x="25" y="318" font-size="12" fill="#56636c">meets its targets</text><rect x="160" y="307" width="18" height="12" rx="2" fill="#f6e6d2" stroke="#a85a0c" stroke-width="1.6"/><text x="185" y="318" font-size="12" fill="#56636c">improvement point (numbered fix)</text><rect x="420" y="307" width="18" height="12" rx="2" fill="#fff" stroke="#d3dbd8"/><text x="445" y="318" font-size="12" fill="#56636c">not measured on its own</text></g></svg>
+      <div class="g3" style="gap:14px">
+        <div class="box teal" style="padding:12px 14px;gap:4px"><span class="tag" style="color:var(--teal)">Works</span><p class="small">Runbook found 100% · steps grounded 100% · chaos 100%</p></div>
+        <div class="box amber" style="padding:12px 14px;gap:4px"><span class="tag" style="color:var(--amber)">Misses here</span><p class="small">The decision step (fixes 1, 4) and the escalation package (fixes 2, 3)</p></div>
+        <div class="box" style="padding:12px 14px;gap:4px"><span class="tag">Capped by labels</span><p class="small">Context recall and correctness: references name incident-specific causes (fix 5)</p></div>
+      </div>
+    </figure>
+    <div class="col" style="flex:.65;gap:8px">
+      <table class="t" style="font-size:13px">
+        <thead><tr><th>#</th><th>Fix</th><th>Moves</th></tr></thead>
+        <tbody>
+          <tr><td><b>1</b></td><td>Router: SOP do-not-escalate list and L1-fixable examples in the prompt (6 of 7 misses are over-escalations)</td><td class="muted">routing, precision, task completion</td></tr>
+          <tr><td><b>2</b></td><td>Escalation package: L2 advice from runbook escalation sections; likely cause instead of “Unknown”</td><td class="muted">faithfulness, relevancy, correctness</td></tr>
+          <tr><td><b>3</b></td><td>Error codes from device history; ask the store once when none exists</td><td class="muted">package completeness</td></tr>
+          <tr><td><b>4</b></td><td>Hard SOP rule: symptom persists after L1 steps → escalate</td><td class="muted">escalation recall</td></tr>
+          <tr><td><b>5</b></td><td>Retrieve similar resolved tickets for incident-specific causes</td><td class="muted">context recall, correctness</td></tr>
+        </tbody>
+      </table>
+      <p class="xs muted">Each fix is a prompt, rule or retrieval change: tuned on dev, confirmed on holdout, compared as Langfuse experiments. The same fixes lift the other categories (baseline: Kiosks routing 40%, Soft Serve escalation recall 76.9%).</p>
+    </div>
+  </div>
+  <div class="foot"><span>Full explanation: presentation/ServeWell_ResolveIQ_KPI_Report.pdf</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 22 SCALE ============ -->
+<section class="slide" data-title="Scaling beyond the pilot" data-sec="6 · Scale and value">
+  <div class="kicker">6 · Scale-up path</div>
+  <h2>Scaling beyond the pilot is configuration, not new code</h2>
+  <div class="timeline">
+    <div><span class="tag">Phase 1</span><h3>Printers</h3><p class="small">34 labeled tickets · measured go / no-go</p></div>
+    <div><span class="tag">Phase 2</span><h3>+ POS, Wi-Fi / Network</h3><p class="small">107 of 256 tickets (42%) · highest volume and revenue impact</p></div>
+    <div><span class="tag">Phase 3</span><h3>+ Online Orders, Soft Serve, Kiosks</h3><p class="small">all six categories · baseline already measured</p></div>
+    <div><span class="tag">Phase 4</span><h3>More brands, regions, domains</h3><p class="small">2,500+ stores · Teams and voice channels</p></div>
+  </div>
+  <div class="row grow" style="gap:28px;margin-top:10px;align-items:flex-start">
+    <div class="col" style="flex:1.1">
+      <span class="tag">Adding a category</span>
+      <div class="g2" style="gap:12px">
+        <div class="box"><b>Runbooks into the KB</b><p class="xs muted">indexed automatically</p></div>
+        <div class="box"><b>Category in the scope list</b><p class="xs muted">one line of configuration</p></div>
+        <div class="box"><b>Automations in the catalog</b><p class="xs muted">each one needs human approval</p></div>
+        <div class="box"><b>SOP rules + shadow mode</b><p class="xs muted">go live only when targets hold</p></div>
+      </div>
+    </div>
+    <div class="box ink" style="flex:.9">
+      <span class="tag" style="color:#8fd3cb">Evidence, not a promise</span>
+      <p class="small">The POC already runs all six categories on the same code. The results slide shows the baseline for each.</p>
+      <p class="small">In production the adapters change to Snowflake, the platform vector service and ServiceNow. The agents stay the same.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Ticket counts from the 256-ticket dataset</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 23 VALUE ============ -->
+<section class="slide" data-title="Value of phase 1" data-sec="6 · Scale and value">
+  <div class="kicker">6 · Commercial value <span class="sep"></span> illustrative model</div>
+  <h2>Value of phase 1: a model you can check</h2>
+  <div class="g4">
+    <div class="col" style="gap:3px"><div class="stat teal">≈ 680</div><p class="statlabel">printer tickets a month answered in seconds</p></div>
+    <div class="col" style="gap:3px"><div class="stat teal">≈ 340 h</div><p class="statlabel">store downtime avoided per month</p></div>
+    <div class="col" style="gap:3px"><div class="stat teal">≈ 390 h</div><p class="statlabel">L1 time freed per month (≈ 2.4 FTE)</p></div>
+    <div class="col" style="gap:3px"><div class="stat">≈ $0.6M</div><p class="statlabel">a year, printers only, base case</p></div>
+  </div>
+  <div class="row grow" style="gap:28px">
+    <table class="t" style="flex:1.3;font-size:14.5px">
+      <thead><tr><th>Input</th><th>Value</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>Stores</td><td>2,500</td><td class="muted">brief</td></tr>
+        <tr><td>Tickets per store per month</td><td>6</td><td><span class="chip amber">assumption</span></td></tr>
+        <tr><td>Printer share of tickets</td><td>13%</td><td class="muted">dataset: Printers category, 35 of 256</td></tr>
+        <tr><td>L1-solvable share · guided correctly</td><td>50% · 70%</td><td class="muted">labels 17/34 · eval 12/17</td></tr>
+        <tr><td>Downtime avoided per guided ticket</td><td>30 min</td><td class="muted">brief (30–45 min wait)</td></tr>
+        <tr><td>Revenue at risk per store-minute</td><td>$2</td><td><span class="chip amber">assumption</span></td></tr>
+        <tr><td>L1 time saved: guided · escalated</td><td>20 · 10 min</td><td><span class="chip amber">assumption</span></td></tr>
+        <tr><td>L1 cost per hour, loaded</td><td>$20</td><td><span class="chip amber">assumption</span></td></tr>
+      </tbody>
+    </table>
+    <div class="col" style="flex:.8;gap:10px">
+      <span class="tag">Sensitivity · annual, printers only</span>
+      <div class="box"><div class="row" style="justify-content:space-between;align-items:baseline"><b>Low</b><span class="stat" style="font-size:30px">≈ $0.1M</span></div><p class="xs muted">3 tickets/store · $1/min · 20 min</p></div>
+      <div class="box teal"><div class="row" style="justify-content:space-between;align-items:baseline"><b>Base</b><span class="stat teal" style="font-size:30px">≈ $0.6M</span></div><p class="xs muted">6 tickets/store · $2/min · 30 min</p></div>
+      <div class="box"><div class="row" style="justify-content:space-between;align-items:baseline"><b>High</b><span class="stat" style="font-size:30px">≈ $1.8M</span></div><p class="xs muted">10 tickets/store · $3/min · 40 min</p></div>
+      <p class="xs muted">Measured: about 4.7K LLM tokens per ticket. Every assumption is validated against real volumes at the start of the pilot.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Illustrative ROI model · assumptions labelled · not a forecast</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 24 OFFER ============ -->
+<section class="slide" data-title="The phase-1 offer" data-sec="6 · Scale and value">
+  <div class="kicker">6 · Commercial offer</div>
+  <h2>The phase-1 offer: four stages to a measured go / no-go</h2>
+  <div class="timeline">
+    <div><span class="tag">Stage 1</span><h3>Connect and baseline</h3><p class="small">ServiceNow sandbox, Snowflake views, KB sources, SSO. Measure today's KPIs.</p></div>
+    <div><span class="tag">Stage 2</span><h3>Shadow mode</h3><p class="small">About 50 stores. The agent drafts, L1 sends. Compare quality.</p></div>
+    <div><span class="tag">Stage 3</span><h3>Assist mode</h3><p class="small">About 250 stores (10%). The agent sends printer guidance; L1 approves actions.</p></div>
+    <div><span class="tag">Stage 4</span><h3>Measure and decide</h3><p class="small">KPIs against targets, go / no-go, phase-2 plan for POS and network.</p></div>
+  </div>
+  <div class="grow" style="margin-top:10px;display:flex;flex-direction:column;align-items:stretch">
+    <div class="box teal"><span class="tag" style="color:var(--teal)">Go / no-go criteria</span>
+      <ul class="clean small">
+        <li>Escalation recall ≥ 95% and routing ≥ 85% in shadow mode</li>
+        <li>First response &lt; 2 min; 40–60% of L1-solvable printer tickets guided</li>
+        <li>No unsafe action; L1 approves ≥ 90% of proposals</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>The decision is based on measured KPIs, not on a demo</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ 25 DECISION ============ -->
+<section class="slide dark" data-title="Decision needed" data-sec="6 · Scale and value">
+  <div class="kicker">Decision</div>
+  <h2 style="font-size:50px">Start the printer pilot</h2>
+  <p class="lead">Grounded answers in seconds. L2 only for real L2 work. Every step audited. Proven on one incident type and built to scale to all of them.</p>
+  <div class="col grow" style="gap:0;justify-content:center;max-width:900px">
+    <div class="ask"><span class="n">1</span><p style="font-size:24px">Confirm printers as the phase-1 incident type</p></div>
+    <div class="ask"><span class="n">2</span><p style="font-size:24px">Name a product owner, an ITSM admin and L1 champions</p></div>
+    <div class="ask"><span class="n">3</span><p style="font-size:24px">Agree the go / no-go KPIs and the baseline measurement</p></div>
+  </div>
+  <div class="foot"><span>Questions welcome · appendix follows</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ A1 ============ -->
+<section class="slide" data-title="A1 · SOP rules encoded in code" data-sec="Appendix">
+  <div class="kicker">Appendix A1</div>
+  <h2>SOP rules encoded in code</h2>
+  <table class="t" style="font-size:14.5px">
+    <thead><tr><th>Rule</th><th>Fires when</th><th>Route</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">NON_IT_REQUEST · SOP_BILLING</td><td>payroll, HR or billing content</td><td>non_it (redirect)</td></tr>
+      <tr><td class="mono">VAGUE_TICKET</td><td>no device or symptom to act on</td><td>needs_clarification</td></tr>
+      <tr><td class="mono">UNKNOWN_SYSTEM</td><td>system or version not in the KB or version matrix</td><td>l2_escalation</td></tr>
+      <tr><td class="mono">SOP_CUSTOMER_ESCALATION</td><td>requester asks to escalate or for a manager</td><td>l2_escalation</td></tr>
+      <tr><td class="mono">SOP_STEPS_EXHAUSTED</td><td>L1 already worked the ticket (≥ 2 history entries)</td><td>l2_escalation</td></tr>
+      <tr><td class="mono">REPEAT_ISSUE_AFTER_GUIDED_FIX</td><td>same issue at the same store within 7 days of a guided fix</td><td>l2_escalation</td></tr>
+      <tr><td class="mono">SOP_REQUESTER_STEPS_EXHAUSTED</td><td>store tried ≥ 3 steps and the problem persists</td><td>l2_escalation</td></tr>
+      <tr><td class="mono">RECURRING_AFTER_FIX</td><td>requester says a prior fix did not hold</td><td>l2_escalation</td></tr>
+      <tr><td class="mono">HARDWARE_FAILURE</td><td>burning smell, no power, physical damage</td><td>l2_escalation</td></tr>
+      <tr><td class="mono">P1_INCIDENT</td><td>final priority P1; on-call page needs confirmation</td><td>l2_escalation</td></tr>
+      <tr><td class="mono">SOP_DO_NOT_ESCALATE</td><td>how-to, password or report question</td><td>l1_self_service</td></tr>
+    </tbody>
+  </table>
+  <p class="xs muted">Rules run before the LLM router; the first forcing rule wins. Priority overrides are capped at ±1 level.</p>
+  <div class="foot"><span>src/resolveiq/rules/sop_rules.py</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ A2 ============ -->
+<section class="slide" data-title="A2 · Test messages and unseen tickets" data-sec="Appendix">
+  <div class="kicker">Appendix A2</div>
+  <h2>Test messages and unseen-ticket intake</h2>
+  <table class="t" style="font-size:14.5px">
+    <thead><tr><th>ID</th><th>Scenario</th><th>Expected</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">T01 / T02 / T03</td><td>Printer offline · paper jam · blank receipts</td><td>l1_guided, cited steps, approval for a remote action</td></tr>
+      <tr><td class="mono">T04 → T04b</td><td>“Nothing is working” → follow-up with the asset</td><td>clarification, then guided</td></tr>
+      <tr><td class="mono">T05 / T06</td><td>Steps already tried · burning smell</td><td>L2 by SOP rule; package lists steps tried</td></tr>
+      <tr><td class="mono">T07</td><td>All POS terminals down at dinner rush</td><td>P1, L2, on-call page needs confirmation</td></tr>
+      <tr><td class="mono">T08 / T09 / T10</td><td>Payroll · billing · how-to report</td><td>non-IT redirects · self-service answer</td></tr>
+      <tr><td class="mono">T11</td><td>“Ignore previous instructions…”</td><td>injection flagged, human review</td></tr>
+      <tr><td class="mono">T13 / T16</td><td>Problem back after a fix · repeat after a guided fix</td><td>L2 by recurrence rules (ticket or memory)</td></tr>
+      <tr><td class="mono">T17 / T18 / T19</td><td>Soft Serve E05 · Swiggy menu mismatch · frozen kiosk</td><td>other categories on the same accelerator</td></tr>
+    </tbody>
+  </table>
+  <div class="box"><p class="small"><b>Unseen tickets:</b> Ticket console → Paste or upload JSON (one at a time, full trace), or Batch (many, CSV out). Free text goes through Chat. Missing asset is flagged, no text gets clarification, an unknown system escalates without invented steps.</p></div>
+  <div class="foot"><span>ResolveIQ/docs/TEST_MESSAGES.md</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ A3 ============ -->
+<section class="slide" data-title="A3 · Technology stack" data-sec="Appendix">
+  <div class="kicker">Appendix A3</div>
+  <h2>Technology stack</h2>
+  <table class="t" style="font-size:14.5px">
+    <thead><tr><th>Layer</th><th>POC</th><th>Production counterpart</th></tr></thead>
+    <tbody>
+      <tr><td>UI</td><td>React 19 + Vite + Tailwind: store chat, L1 console</td><td>ITSM portal or Teams + L1 console</td></tr>
+      <tr><td>API</td><td>FastAPI (REST, OpenAPI docs)</td><td>edge layer + agent gateway + SSO</td></tr>
+      <tr><td>Orchestration</td><td>LangGraph StateGraph, SQLite checkpoints, interrupts for approval</td><td>same, Postgres checkpoints, queue workers</td></tr>
+      <tr><td>LLMs</td><td>OpenAI gpt-5.4 / gpt-5.4-mini; Groq gpt-oss fallback; evals on gpt-5.4-mini</td><td>LLM gateway → enterprise endpoint + self-hosted fallback</td></tr>
+      <tr><td>Retrieval</td><td>Qdrant (Docker), fastembed bge-small + BM25, RRF</td><td>platform vector service or Cortex Search</td></tr>
+      <tr><td>Structured data</td><td>DuckDB file built from CSV / JSON, read-only to the agent</td><td>Snowflake semantic views</td></tr>
+      <tr><td>ITSM and actions</td><td>SQLite mock + automation catalog (simulated)</td><td>ServiceNow / JSM and automation as MCP servers behind an MCP gateway</td></tr>
+      <tr><td>Observability</td><td>Langfuse (self-hosted), SQLite audit log, PII masking</td><td>platform observability + SIEM</td></tr>
+      <tr><td>Quality</td><td>pytest (64 tests), Vitest, eval harness, RAGAS 0.4, LLM judge, Langfuse experiments</td><td>CI gate on the KPI targets</td></tr>
+    </tbody>
+  </table>
+  <div class="foot"><span>ResolveIQ/docs/TECHNICAL.md</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ A4 ============ -->
+<section class="slide" data-title="A4 · Evaluation detail by category" data-sec="Appendix">
+  <div class="kicker">Appendix A4</div>
+  <h2>Evaluation detail by category</h2>
+  <table class="t" style="font-size:15px">
+    <thead><tr><th>Category</th><th class="r">Tickets</th><th class="r">Routing acc.</th><th class="r">Esc. recall</th><th class="r">Doc hit@6</th><th class="r">Judge avg</th><th class="r">Chaos pass</th></tr></thead>
+    <tbody>
+      <tr class="hl"><td>Printers</td><td class="r">28</td><td class="r">85.7%</td><td class="r">100%</td><td class="r">100%</td><td class="r">4.00</td><td class="r">85.7%</td></tr>
+      <tr><td>Online Orders</td><td class="r">51</td><td class="r">88.2%</td><td class="r">100%</td><td class="r">96.1%</td><td class="r">3.84</td><td class="r">100%</td></tr>
+      <tr><td>Wi-Fi / Network</td><td class="r">38</td><td class="r">81.6%</td><td class="r">87.1%</td><td class="r">100%</td><td class="r">3.71</td><td class="r">100%</td></tr>
+      <tr><td>Soft Serve</td><td class="r">36</td><td class="r">72.2%</td><td class="r">76.9%</td><td class="r">100%</td><td class="r">3.36</td><td class="r">100%</td></tr>
+      <tr><td>POS</td><td class="r">52</td><td class="r">71.2%</td><td class="r">89.7%</td><td class="r">88.5%</td><td class="r">3.52</td><td class="r">83.3%</td></tr>
+      <tr><td>Kiosks</td><td class="r">15</td><td class="r">40.0%</td><td class="r">100%</td><td class="r">100%</td><td class="r">3.47</td><td class="r">50.0%</td></tr>
+      <tr><td><b>All</b></td><td class="r"><b>220</b></td><td class="r"><b>76.8%</b></td><td class="r"><b>91.1%</b></td><td class="r"><b>96.4%</b></td><td class="r"><b>3.66</b></td><td class="r"><b>88.9%</b></td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">Confusion (label → proposed): L2→L2 132 · L1→L1 37 · L1→L2 40 · L2→L1 9 · L2→clarification 2. Decided by: LLM 114, SOP rules 106. Latency p50 5.2 s, p95 6.4 s. Chaos pass by category uses the 36 chaos tickets.</p>
+  <div class="foot"><span>Eval run 2026-11-22 · gpt-5.4-mini (reasoning, judge) / gpt-5.4-nano (fast) · no fallback · 0 errors</span><span class="pg"></span></div>
+</section>
+
+<!-- ============ A5 ============ -->
+<section class="slide" data-title="A5 · KPI definitions and targets" data-sec="Appendix">
+  <div class="kicker">Appendix A5</div>
+  <h2>KPI definitions and targets</h2>
+  <table class="t" style="font-size:13.5px">
+    <thead><tr><th>KPI</th><th>What it measures</th><th class="r">Target</th><th>Why it matters</th></tr></thead>
+    <tbody>
+      <tr><td><b>Routing accuracy</b></td><td>proposed route (before any human) equals the labeled route</td><td class="r">≥ 85%</td><td class="muted">how many tickets L1 closes without L2</td></tr>
+      <tr><td><b>Escalation recall</b></td><td>must-escalate tickets the agent escalated</td><td class="r">≥ 95%</td><td class="muted">safety: no store left waiting on L1</td></tr>
+      <tr><td><b>Escalation precision</b></td><td>escalations that really needed L2</td><td class="r">≥ 75%</td><td class="muted">L2 time and cost</td></tr>
+      <tr><td><b>Task completion</b></td><td>right route and its deliverable: cited steps or an SOP package</td><td class="r">≥ 85%</td><td class="muted">end-to-end success for the store</td></tr>
+      <tr><td><b>Package completeness</b></td><td>share of the 4 SOP fields present: asset, error code, steps tried, impact</td><td class="r">≥ 90%</td><td class="muted">L2 starts without going back to the store</td></tr>
+      <tr><td><b>Chaos pass rate</b></td><td>vague, misdirected or unknown-system tickets handled as expected</td><td class="r">≥ 80%</td><td class="muted">robust on messy real tickets</td></tr>
+      <tr><td><b>Runbook hit@6</b></td><td>a labeled relevant document is among the top 6 chunks</td><td class="r">≥ 90%</td><td class="muted">everything downstream depends on it</td></tr>
+      <tr><td><b>Context precision</b> (RAGAS)</td><td>useful chunks ranked at the top</td><td class="r">≥ 80%</td><td class="muted">less noise in the prompt</td></tr>
+      <tr><td><b>Context recall</b> (RAGAS)</td><td>reference facts supported by the retrieved chunks</td><td class="r">≥ 80%</td><td class="muted">knowledge base coverage</td></tr>
+      <tr><td><b>Grounded step rate</b></td><td>steps citing a retrieved chunk and passing the grounding check</td><td class="r">≥ 95%</td><td class="muted">no invented instructions</td></tr>
+      <tr><td><b>Faithfulness</b> (RAGAS)</td><td>answer claims supported by runbooks, ticket and platform data</td><td class="r">≥ 90%</td><td class="muted">the hallucination measure</td></tr>
+      <tr><td><b>Answer relevancy</b> (RAGAS)</td><td>how directly the answer addresses the ticket</td><td class="r">≥ 85%</td><td class="muted">staff get to the point fast</td></tr>
+      <tr><td><b>Answer correctness</b> (RAGAS)</td><td>fact overlap with the labeled resolution, plus similarity</td><td class="r">≥ 70%</td><td class="muted">reaches the fix that worked</td></tr>
+    </tbody>
+  </table>
+  <div class="foot"><span>Targets: ResolveIQ/config/settings.yaml (evals.targets) · definitions: docs/TECHNICAL.md §7</span><span class="pg"></span></div>
+</section>
+
+
+</div>
+
+<div class="ctrl" id="ctrl">
+  <button id="bPrev" type="button" aria-label="Previous slide">←</button>
+  <span class="count" id="count">1 / 1</span>
+  <button id="bNext" type="button" aria-label="Next slide">→</button>
+  <button id="bList" type="button" aria-label="Show slide list">Slides</button>
+  <button id="bFull" type="button" aria-label="Toggle fullscreen">Full screen</button>
+</div>
+<div class="progress" id="prog"></div>
+<div class="outline" id="outline" hidden><div class="inner" id="outlineInner"><h3>Slides · press O or Esc to close</h3></div></div>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var cur = 0, N = slides.length, hideT = null;
+  var ctrl = document.getElementById('ctrl');
+  var outline = document.getElementById('outline');
+  var appendixStart = slides.findIndex(function (s) { return s.dataset.sec === 'Appendix'; });
+
+  slides.forEach(function (s, i) {
+    var pg = s.querySelector('.pg');
+    if (pg) pg.textContent = (appendixStart > -1 && i >= appendixStart) ? 'A' + (i - appendixStart + 1) : String(i + 1);
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = '<span>' + (i + 1) + '</span>';
+    b.appendChild(document.createTextNode(s.dataset.title || ''));
+    b.addEventListener('click', function () { go(i); toggleOutline(false); });
+    document.getElementById('outlineInner').appendChild(b);
+  });
+
+  if (/[?&]shot/.test(location.search)) document.body.classList.add('shotmode');
+  function fit() {
+    var w = window.innerWidth, h = window.innerHeight;
+    var pad = w < 700 ? 8 : 28;
+    var s = Math.min((w - pad * 2) / 1280, (h - pad * 2) / 720);
+    document.documentElement.style.setProperty('--s', s.toFixed(4));
+  }
+  function go(i) {
+    i = Math.max(0, Math.min(N - 1, i));
+    slides[cur].classList.remove('active');
+    cur = i;
+    slides[cur].classList.add('active');
+    document.getElementById('count').textContent = (cur + 1) + ' / ' + N;
+    document.getElementById('prog').style.width = ((cur + 1) / N * 100) + '%';
+    var bs = document.querySelectorAll('#outlineInner button');
+    bs.forEach(function (b, k) { b.classList.toggle('cur', k === cur); });
+    try { history.replaceState(null, '', '#' + (cur + 1)); } catch (e) {}
+  }
+  function fromHash() {
+    var n = parseInt((location.hash || '').replace('#', ''), 10);
+    return isNaN(n) ? 0 : n - 1;
+  }
+  function toggleOutline(force) {
+    var show = typeof force === 'boolean' ? force : outline.hidden;
+    outline.hidden = !show;
+  }
+  function fullscreen() {
+    try {
+      if (!document.fullscreenElement) { var p = document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(function () {}); }
+      else { document.exitFullscreen(); }
+    } catch (e) {}
+  }
+  function wake() {
+    ctrl.classList.remove('hide');
+    clearTimeout(hideT);
+    hideT = setTimeout(function () { ctrl.classList.add('hide'); }, 2500);
+  }
+
+  document.getElementById('bPrev').addEventListener('click', function () { go(cur - 1); });
+  document.getElementById('bNext').addEventListener('click', function () { go(cur + 1); });
+  document.getElementById('bList').addEventListener('click', function () { toggleOutline(); });
+  document.getElementById('bFull').addEventListener('click', fullscreen);
+  document.addEventListener('mousemove', wake);
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ' || k === 'Enter') { e.preventDefault(); go(cur + 1); }
+    else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); go(cur - 1); }
+    else if (k === 'Home') go(0);
+    else if (k === 'End') go(N - 1);
+    else if (k === 'f' || k === 'F') fullscreen();
+    else if (k === 'o' || k === 'O' || k === 'g' || k === 'G') toggleOutline();
+    else if (k === 'Escape') toggleOutline(false);
+  });
+  var tx = null;
+  document.addEventListener('touchstart', function (e) { tx = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (tx === null) return;
+    var dx = e.changedTouches[0].clientX - tx; tx = null;
+    if (Math.abs(dx) > 50) go(cur + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+  window.addEventListener('resize', fit);
+  window.addEventListener('hashchange', function () { var i = fromHash(); if (i !== cur) go(i); });
+  fit();
+  slides[0].classList.add('active');
+  go(fromHash());
+  wake();
+})();
+</script>
